@@ -271,6 +271,8 @@
             background: white; border: 2px solid black; border-radius: 50%;
             width: 32px; height: 32px; display: flex; justify-content: center; align-items: center;
             cursor: pointer; font-size: 14px; padding: 0; flex-shrink: 0; transition: transform 0.1s;
+            touch-action: manipulation; /* Убирает задержку тапа на телефонах */
+            user-select: none; /* Запрещает выделять кнопку */
         }
         body.dark-mode .audio-play-btn { background: #1a1a1a; border-color: white; color: white; }
         .audio-play-btn:active { transform: scale(0.9); }
