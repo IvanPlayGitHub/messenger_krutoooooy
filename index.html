@@ -259,34 +259,32 @@
         body.dark-mode .attachment-preview { background: #004d40; border-color: white; }
         .attachment-name { font-weight: bold; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80%; }
         .remove-attachment { cursor: pointer; color: red; font-weight: bold; font-size: 18px; padding: 0 5px; }
-        /* --- АУДИОПЛЕЕР --- */
+                /* --- АУДИОПЛЕЕР --- */
         .audio-player {
             display: flex; align-items: center; gap: 10px; background: #f0f0f0;
             padding: 8px 12px; border-radius: 20px; margin-top: 8px; border: 2px solid black;
+            width: 100%; min-width: 250px;
         }
         body.dark-mode .audio-player { background: #333; border-color: white; }
         
         .audio-play-btn {
             background: white; border: 2px solid black; border-radius: 50%;
-            width: 30px; height: 30px; display: flex; justify-content: center; align-items: center;
+            width: 32px; height: 32px; display: flex; justify-content: center; align-items: center;
             cursor: pointer; font-size: 14px; padding: 0; flex-shrink: 0; transition: transform 0.1s;
         }
         body.dark-mode .audio-play-btn { background: #1a1a1a; border-color: white; color: white; }
         .audio-play-btn:active { transform: scale(0.9); }
 
-        .audio-waveform {
-            flex: 1; display: flex; align-items: center; gap: 2px; height: 24px; cursor: pointer;
-        }
-        .audio-wave-bar {
-            flex: 1; background: #999; border-radius: 2px; transition: height 0.2s, background 0.2s;
-        }
-        body.dark-mode .audio-wave-bar { background: #666; }
-        .audio-player.playing .audio-wave-bar { background: #00796b; }
-        body.dark-mode .audio-player.playing .audio-wave-bar { background: #88ddcc; }
+        .audio-info { display: flex; flex-direction: column; width: 100%; gap: 4px; overflow: hidden; }
+        .audio-top-row { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; color: #333; }
+        body.dark-mode .audio-top-row { color: #ddd; }
+        
+        .audio-filename { max-width: 65%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .audio-time { color: #666; }
+        body.dark-mode .audio-time { color: #aaa; }
 
-        .audio-duration {
-            font-size: 12px; font-weight: bold; min-width: 35px; text-align: right;
-        }
+        .audio-waveform { width: 100%; height: 24px; cursor: pointer; position: relative; }
+        .audio-waveform canvas { width: 100%; height: 100%; display: block; }
     </style>
 </head>
 <body>
@@ -977,7 +975,7 @@
         function appendMessageToDOM(msg) {
             const msgDiv = document.createElement('div');
             msgDiv.className = `message ${msg.username === usernameInput.value.trim() ? 'own' : ''}`;
-            msgDiv.dataset.id = msg.id; // Сохраняем ID сообщения для удаления
+            msgDiv.dataset.id = msg.id; 
             msgDiv.dataset.text = msg.text;
             msgDiv.dataset.username = msg.username;
             
@@ -995,16 +993,21 @@
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
             });
 
-            // Парсим аудио
+            // Парсим аудио (с именем файла)
             finalHTML = finalHTML.replace(/\[audio name="(.*?)"\](.*?)\[\/audio\]/g, (match, fileName, url) => {
                 return `
                 <div class="audio-player" data-url="${url}">
                     <audio src="${url}" preload="metadata"></audio>
                     <button class="audio-play-btn">▶</button>
-                    <div class="audio-waveform">
-                        ${Array.from({length: 25}, () => `<div class="audio-wave-bar" style="height: ${20 + Math.random() * 80}%"></div>`).join('')}
+                    <div class="audio-info">
+                        <div class="audio-top-row">
+                            <span class="audio-filename" title="${fileName}">${fileName}</span>
+                            <span class="audio-time">0:00 / 0:00</span>
+                        </div>
+                        <div class="audio-waveform">
+                            <canvas class="waveform-canvas"></canvas>
+                        </div>
                     </div>
-                    <span class="audio-duration">0:00</span>
                 </div>`;
             });
 
@@ -1021,15 +1024,8 @@
             msgDiv.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                
-                // Показываем меню удаления только для своих сообщений
                 const delBtn = document.getElementById('msgDeleteBtn');
-                if (msg.username === usernameInput.value.trim()) {
-                    delBtn.style.display = 'block';
-                } else {
-                    delBtn.style.display = 'none';
-                }
-
+                delBtn.style.display = (msg.username === usernameInput.value.trim()) ? 'block' : 'none';
                 const menu = document.getElementById('messageContextMenu');
                 menu.style.display = 'flex';
                 let x = e.clientX, y = e.clientY;
@@ -1037,30 +1033,44 @@
                 if (y + menu.offsetHeight > window.innerHeight) y -= menu.offsetHeight;
                 menu.style.left = `${x}px`;
                 menu.style.top = `${y}px`;
-                
-                // Сохраняем данные для действий
                 window.currentMsgId = msg.id;
                 window.currentMsgText = msg.text;
             });
 
             messagesContainer.appendChild(msgDiv);
 
-            // Инициализация плеера (если это аудио)
+            // --- ИНИЦИАЛИЗАЦИЯ ПЛЕЕРА ---
             const audioPlayers = msgDiv.querySelectorAll('.audio-player');
             audioPlayers.forEach(player => {
                 const audio = player.querySelector('audio');
                 const btn = player.querySelector('.audio-play-btn');
-                const durationSpan = player.querySelector('.audio-duration');
-                const bars = player.querySelectorAll('.audio-wave-bar');
+                const timeSpan = player.querySelector('.audio-time');
+                const canvas = player.querySelector('.waveform-canvas');
+                const ctx = canvas.getContext('2d');
+
+                function formatTime(sec) {
+                    if (isNaN(sec) || !isFinite(sec)) return '0:00';
+                    const m = Math.floor(sec / 60);
+                    const s = Math.floor(sec % 60).toString().padStart(2, '0');
+                    return `${m}:${s}`;
+                }
 
                 audio.addEventListener('loadedmetadata', () => {
-                    const min = Math.floor(audio.duration / 60);
-                    const sec = Math.floor(audio.duration % 60).toString().padStart(2, '0');
-                    durationSpan.textContent = `${min}:${sec}`;
+                    timeSpan.textContent = `0:00 / ${formatTime(audio.duration)}`;
                 });
 
+                // Обновление таймера и ползунка при воспроизведении
+                audio.addEventListener('timeupdate', () => {
+                    timeSpan.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+                    
+                    // Перерисовка вейвформы (закрашивание прослушанного)
+                    if (window.drawWaveform && audio.duration) {
+                        window.drawWaveform(canvas, audio.currentTime / audio.duration);
+                    }
+                });
+
+                // Плей/Пауза
                 btn.addEventListener('click', () => {
-                    // Останавливаем другие плееры
                     document.querySelectorAll('audio').forEach(a => { if(a !== audio) { a.pause(); a.parentElement.classList.remove('playing'); a.parentElement.querySelector('.audio-play-btn').textContent = '▶'; } });
                     
                     if (audio.paused) {
@@ -1078,6 +1088,78 @@
                     btn.textContent = '▶';
                     player.classList.remove('playing');
                 });
+
+                // Клик по вейвформе для перемотки
+                canvas.addEventListener('click', (e) => {
+                    const rect = canvas.getBoundingClientRect();
+                    const clickX = e.clientX - rect.left;
+                    const percent = Math.max(0, Math.min(1, clickX / rect.width));
+                    if (audio.duration) audio.currentTime = percent * audio.duration;
+                });
+
+                // --- ГЕНЕРАЦИЯ РЕАЛЬНОЙ ВЕЙВФОРМЫ ---
+                // Используем таймаут, чтобы не грузить всё сразу при загрузке страницы
+                setTimeout(() => {
+                    fetch(audio.src)
+                        .then(res => res.arrayBuffer())
+                        .then(buffer => {
+                            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                            return audioCtx.decodeAudioData(buffer);
+                        })
+                        .then(audioBuffer => {
+                            const channelData = audioBuffer.getChannelData(0);
+                            const step = Math.ceil(channelData.length / 100); // Берем примерно 100 столбиков
+                            const peaks = [];
+                            
+                            for (let i = 0; i < 100; i++) {
+                                let max = 0;
+                                for (let j = 0; j < step; j++) {
+                                    const val = Math.abs(channelData[(i * step) + j]);
+                                    if (val > max) max = val;
+                                }
+                                peaks.push(max);
+                            }
+                            
+                            // Функция отрисовки
+                            window.drawWaveform = function(canvas, progressPercent = 0) {
+                                const dpr = window.devicePixelRatio || 1;
+                                const width = canvas.offsetWidth;
+                                const height = canvas.offsetHeight;
+                                canvas.width = width * dpr;
+                                canvas.height = height * dpr;
+                                const ctx = canvas.getContext('2d');
+                                ctx.scale(dpr, dpr);
+
+                                ctx.clearRect(0, 0, width, height);
+                                const barWidth = width / peaks.length;
+                                
+                                peaks.forEach((peak, i) => {
+                                    const h = Math.max(2, peak * height); // Минимальная высота 2px
+                                    const y = (height - h) / 2;
+                                    
+                                    // Цвет прослушанной/непрослушанной части
+                                    if (i / peaks.length <= progressPercent) {
+                                        ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#88ddcc' : '#00796b';
+                                    } else {
+                                        ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#666' : '#999';
+                                    }
+                                    ctx.fillRect(i * barWidth, y, Math.max(1, barWidth - 1), h);
+                                });
+                            };
+                            
+                            // Первичная отрисовка
+                            window.drawWaveform(canvas, 0);
+                            
+                            // При ресайзе экрана перерисовываем
+                            window.addEventListener('resize', () => window.drawWaveform(canvas, audio.duration ? audio.currentTime / audio.duration : 0));
+                        })
+                        .catch(err => {
+                            console.warn("Не удалось загрузить вейвформу:", err);
+                            // Фоллбек: рисуем просто прямую линию, если браузер не поддерживает формат
+                            ctx.fillStyle = '#999';
+                            ctx.fillRect(0, canvas.offsetHeight/2, canvas.offsetWidth, 2);
+                        });
+                }, 100); // Задержка 100мс, чтобы не вешать браузер
             });
         }
         async function renderMessages() {
