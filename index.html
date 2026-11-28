@@ -972,7 +972,7 @@
                 participantsContainer.appendChild(more);
             }
         }
-        function appendMessageToDOM(msg) {
+                function appendMessageToDOM(msg) {
             const msgDiv = document.createElement('div');
             msgDiv.className = `message ${msg.username === usernameInput.value.trim() ? 'own' : ''}`;
             msgDiv.dataset.id = msg.id; 
@@ -993,7 +993,7 @@
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
             });
 
-            // Парсим аудио (с именем файла)
+            // Парсим аудио
             finalHTML = finalHTML.replace(/\[audio name="(.*?)"\](.*?)\[\/audio\]/g, (match, fileName, url) => {
                 return `
                 <div class="audio-player" data-url="${url}">
@@ -1048,6 +1048,9 @@
                 const canvas = player.querySelector('.waveform-canvas');
                 const ctx = canvas.getContext('2d');
 
+                // Локальная переменная для пиков ИМЕННО ЭТОГО аудио
+                let localPeaks = null; 
+
                 function formatTime(sec) {
                     if (isNaN(sec) || !isFinite(sec)) return '0:00';
                     const m = Math.floor(sec / 60);
@@ -1059,19 +1062,49 @@
                     timeSpan.textContent = `0:00 / ${formatTime(audio.duration)}`;
                 });
 
-                // Обновление таймера и ползунка при воспроизведении
+                // Локальная функция отрисовки
+                const drawThisWaveform = (progressPercent = 0) => {
+                    if (!localPeaks) return; 
+                    
+                    const dpr = window.devicePixelRatio || 1;
+                    const width = canvas.offsetWidth;
+                    const height = canvas.offsetHeight;
+                    canvas.width = width * dpr;
+                    canvas.height = height * dpr;
+                    
+                    ctx.scale(dpr, dpr);
+                    ctx.clearRect(0, 0, width, height);
+                    
+                    const barWidth = width / localPeaks.length;
+                    
+                    localPeaks.forEach((peak, i) => {
+                        const h = Math.max(2, peak * height); 
+                        const y = (height - h) / 2;
+                        
+                        if (i / localPeaks.length <= progressPercent) {
+                            ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#88ddcc' : '#00796b';
+                        } else {
+                            ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#666' : '#999';
+                        }
+                        ctx.fillRect(i * barWidth, y, Math.max(1, barWidth - 1), h);
+                    });
+                };
+
+                // Обновление таймера и вейвформы
                 audio.addEventListener('timeupdate', () => {
                     timeSpan.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
-                    
-                    // Перерисовка вейвформы (закрашивание прослушанного)
-                    if (window.drawWaveform && audio.duration) {
-                        window.drawWaveform(canvas, audio.currentTime / audio.duration);
-                    }
+                    drawThisWaveform(audio.currentTime / audio.duration);
                 });
 
                 // Плей/Пауза
                 btn.addEventListener('click', () => {
-                    document.querySelectorAll('audio').forEach(a => { if(a !== audio) { a.pause(); a.parentElement.classList.remove('playing'); a.parentElement.querySelector('.audio-play-btn').textContent = '▶'; } });
+                    document.querySelectorAll('audio').forEach(a => { 
+                        if(a !== audio) { 
+                            a.pause(); 
+                            a.parentElement.classList.remove('playing'); 
+                            a.parentElement.querySelector('.audio-play-btn').textContent = '▶'; 
+                        } 
+                    });
                     
                     if (audio.paused) {
                         audio.play();
@@ -1087,6 +1120,7 @@
                 audio.addEventListener('ended', () => {
                     btn.textContent = '▶';
                     player.classList.remove('playing');
+                    drawThisWaveform(0); // Сбрасываем вейвформу в начале
                 });
 
                 // Клик по вейвформе для перемотки
@@ -1097,8 +1131,12 @@
                     if (audio.duration) audio.currentTime = percent * audio.duration;
                 });
 
+                // Ресайз окна - перерисовка
+                window.addEventListener('resize', () => {
+                    if (audio.duration) drawThisWaveform(audio.currentTime / audio.duration);
+                });
+
                 // --- ГЕНЕРАЦИЯ РЕАЛЬНОЙ ВЕЙВФОРМЫ ---
-                // Используем таймаут, чтобы не грузить всё сразу при загрузке страницы
                 setTimeout(() => {
                     fetch(audio.src)
                         .then(res => res.arrayBuffer())
@@ -1108,58 +1146,27 @@
                         })
                         .then(audioBuffer => {
                             const channelData = audioBuffer.getChannelData(0);
-                            const step = Math.ceil(channelData.length / 100); // Берем примерно 100 столбиков
-                            const peaks = [];
+                            const step = Math.ceil(channelData.length / 100); 
                             
+                            localPeaks = []; // Заполняем ЛОКАЛЬНЫЙ массив
                             for (let i = 0; i < 100; i++) {
                                 let max = 0;
                                 for (let j = 0; j < step; j++) {
                                     const val = Math.abs(channelData[(i * step) + j]);
                                     if (val > max) max = val;
                                 }
-                                peaks.push(max);
+                                localPeaks.push(max);
                             }
                             
-                            // Функция отрисовки
-                            window.drawWaveform = function(canvas, progressPercent = 0) {
-                                const dpr = window.devicePixelRatio || 1;
-                                const width = canvas.offsetWidth;
-                                const height = canvas.offsetHeight;
-                                canvas.width = width * dpr;
-                                canvas.height = height * dpr;
-                                const ctx = canvas.getContext('2d');
-                                ctx.scale(dpr, dpr);
-
-                                ctx.clearRect(0, 0, width, height);
-                                const barWidth = width / peaks.length;
-                                
-                                peaks.forEach((peak, i) => {
-                                    const h = Math.max(2, peak * height); // Минимальная высота 2px
-                                    const y = (height - h) / 2;
-                                    
-                                    // Цвет прослушанной/непрослушанной части
-                                    if (i / peaks.length <= progressPercent) {
-                                        ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#88ddcc' : '#00796b';
-                                    } else {
-                                        ctx.fillStyle = document.body.classList.contains('dark-mode') ? '#666' : '#999';
-                                    }
-                                    ctx.fillRect(i * barWidth, y, Math.max(1, barWidth - 1), h);
-                                });
-                            };
-                            
-                            // Первичная отрисовка
-                            window.drawWaveform(canvas, 0);
-                            
-                            // При ресайзе экрана перерисовываем
-                            window.addEventListener('resize', () => window.drawWaveform(canvas, audio.duration ? audio.currentTime / audio.duration : 0));
+                            drawThisWaveform(0); // Первичная отрисовка
                         })
                         .catch(err => {
                             console.warn("Не удалось загрузить вейвформу:", err);
-                            // Фоллбек: рисуем просто прямую линию, если браузер не поддерживает формат
+                            // Фоллбек: простая линия
                             ctx.fillStyle = '#999';
                             ctx.fillRect(0, canvas.offsetHeight/2, canvas.offsetWidth, 2);
                         });
-                }, 100); // Задержка 100мс, чтобы не вешать браузер
+                }, 100);
             });
         }
         async function renderMessages() {
