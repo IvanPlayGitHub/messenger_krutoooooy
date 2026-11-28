@@ -259,6 +259,34 @@
         body.dark-mode .attachment-preview { background: #004d40; border-color: white; }
         .attachment-name { font-weight: bold; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80%; }
         .remove-attachment { cursor: pointer; color: red; font-weight: bold; font-size: 18px; padding: 0 5px; }
+        /* --- АУДИОПЛЕЕР --- */
+        .audio-player {
+            display: flex; align-items: center; gap: 10px; background: #f0f0f0;
+            padding: 8px 12px; border-radius: 20px; margin-top: 8px; border: 2px solid black;
+        }
+        body.dark-mode .audio-player { background: #333; border-color: white; }
+        
+        .audio-play-btn {
+            background: white; border: 2px solid black; border-radius: 50%;
+            width: 30px; height: 30px; display: flex; justify-content: center; align-items: center;
+            cursor: pointer; font-size: 14px; padding: 0; flex-shrink: 0; transition: transform 0.1s;
+        }
+        body.dark-mode .audio-play-btn { background: #1a1a1a; border-color: white; color: white; }
+        .audio-play-btn:active { transform: scale(0.9); }
+
+        .audio-waveform {
+            flex: 1; display: flex; align-items: center; gap: 2px; height: 24px; cursor: pointer;
+        }
+        .audio-wave-bar {
+            flex: 1; background: #999; border-radius: 2px; transition: height 0.2s, background 0.2s;
+        }
+        body.dark-mode .audio-wave-bar { background: #666; }
+        .audio-player.playing .audio-wave-bar { background: #00796b; }
+        body.dark-mode .audio-player.playing .audio-wave-bar { background: #88ddcc; }
+
+        .audio-duration {
+            font-size: 12px; font-weight: bold; min-width: 35px; text-align: right;
+        }
     </style>
 </head>
 <body>
@@ -334,7 +362,24 @@
             </div>
         </main>
     </div>
+    <!-- Контекстное меню для сообщений -->
+    <div class="custom-context-menu" id="messageContextMenu" style="z-index: 10002;">
+        <button id="msgForwardBtn">Переслать</button>
+        <button id="msgDeleteBtn" style="color: red;">Удалить</button>
+    </div>
 
+    <!-- Модальное окно для пересылки -->
+    <div class="modal-overlay" id="forwardModal">
+        <div class="modal-content">
+            <h3 style="margin:0; text-align:center;">Куда переслать?</h3>
+            <div id="forwardChatList" style="max-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
+                <!-- Сюда будут добавляться чаты -->
+            </div>
+            <div class="modal-actions">
+                <button id="cancelForwardBtn">Отмена</button>
+            </div>
+        </div>
+    </div>
     <div class="modal-overlay" id="createChatModal">
         <div class="modal-content">
             <h3 style="margin:0; text-align:center;">Создать или войти в чат</h3>
@@ -932,6 +977,9 @@
         function appendMessageToDOM(msg) {
             const msgDiv = document.createElement('div');
             msgDiv.className = `message ${msg.username === usernameInput.value.trim() ? 'own' : ''}`;
+            msgDiv.dataset.id = msg.id; // Сохраняем ID сообщения для удаления
+            msgDiv.dataset.text = msg.text;
+            msgDiv.dataset.username = msg.username;
             
             const senderDiv = document.createElement('div');
             senderDiv.className = 'message-sender';
@@ -947,16 +995,90 @@
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
             });
 
-            // Парсим остальные файлы (кнопка-ссылка)
+            // Парсим аудио
+            finalHTML = finalHTML.replace(/\[audio name="(.*?)"\](.*?)\[\/audio\]/g, (match, fileName, url) => {
+                return `
+                <div class="audio-player" data-url="${url}">
+                    <audio src="${url}" preload="metadata"></audio>
+                    <button class="audio-play-btn">▶</button>
+                    <div class="audio-waveform">
+                        ${Array.from({length: 25}, () => `<div class="audio-wave-bar" style="height: ${20 + Math.random() * 80}%"></div>`).join('')}
+                    </div>
+                    <span class="audio-duration">0:00</span>
+                </div>`;
+            });
+
+            // Парсим остальные файлы
             finalHTML = finalHTML.replace(/\[file name="(.*?)"\](.*?)\[\/file\]/g, (match, fileName, url) => {
                 return `<br><a href="${url}" target="_blank" style="display:inline-block; padding:8px 12px; border:3px solid black; border-radius:10px; text-decoration:none; color:black; background:white; font-weight:bold; margin-top:5px;">📎 Скачать ${fileName}</a>`;
             });
 
             contentDiv.innerHTML = finalHTML;
-
             msgDiv.appendChild(senderDiv);
             msgDiv.appendChild(contentDiv);
+            
+            // Контекстное меню для сообщения (ПКМ)
+            msgDiv.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Показываем меню удаления только для своих сообщений
+                const delBtn = document.getElementById('msgDeleteBtn');
+                if (msg.username === usernameInput.value.trim()) {
+                    delBtn.style.display = 'block';
+                } else {
+                    delBtn.style.display = 'none';
+                }
+
+                const menu = document.getElementById('messageContextMenu');
+                menu.style.display = 'flex';
+                let x = e.clientX, y = e.clientY;
+                if (x + menu.offsetWidth > window.innerWidth) x -= menu.offsetWidth;
+                if (y + menu.offsetHeight > window.innerHeight) y -= menu.offsetHeight;
+                menu.style.left = `${x}px`;
+                menu.style.top = `${y}px`;
+                
+                // Сохраняем данные для действий
+                window.currentMsgId = msg.id;
+                window.currentMsgText = msg.text;
+            });
+
             messagesContainer.appendChild(msgDiv);
+
+            // Инициализация плеера (если это аудио)
+            const audioPlayers = msgDiv.querySelectorAll('.audio-player');
+            audioPlayers.forEach(player => {
+                const audio = player.querySelector('audio');
+                const btn = player.querySelector('.audio-play-btn');
+                const durationSpan = player.querySelector('.audio-duration');
+                const bars = player.querySelectorAll('.audio-wave-bar');
+
+                audio.addEventListener('loadedmetadata', () => {
+                    const min = Math.floor(audio.duration / 60);
+                    const sec = Math.floor(audio.duration % 60).toString().padStart(2, '0');
+                    durationSpan.textContent = `${min}:${sec}`;
+                });
+
+                btn.addEventListener('click', () => {
+                    // Останавливаем другие плееры
+                    document.querySelectorAll('audio').forEach(a => { if(a !== audio) { a.pause(); a.parentElement.classList.remove('playing'); a.parentElement.querySelector('.audio-play-btn').textContent = '▶'; } });
+                    
+                    if (audio.paused) {
+                        audio.play();
+                        btn.textContent = '⏸';
+                        player.classList.add('playing');
+                    } else {
+                        audio.pause();
+                        btn.textContent = '▶';
+                        player.classList.remove('playing');
+                    }
+                });
+
+                audio.addEventListener('ended', () => {
+                    btn.textContent = '▶';
+                    player.classList.remove('playing');
+                });
+            });
         }
         async function renderMessages() {
             Array.from(messagesContainer.children).forEach(child => {
@@ -1100,6 +1222,8 @@
                 // Проверяем: если картинка — шлем как [img], если нет — как [file]
                 if (attachedFile.type.startsWith('image/')) {
                     fileMarkup = ` [img]${urlData.publicUrl}[/img]`;
+                } else if (attachedFile.type.startsWith('audio/')) {
+                    fileMarkup = ` [audio name="${attachedFile.name}"]${urlData.publicUrl}[/audio]`;
                 } else {
                     fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
                 }
@@ -1160,7 +1284,67 @@
             saveState();
             updateRightPanel();
         }
+        // --- УДАЛЕНИЕ И ПЕРЕСЫЛКА СООБЩЕНИЙ ---
+        const messageContextMenu = document.getElementById('messageContextMenu');
+        
+        // Закрытие меню при клике
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#messageContextMenu')) messageContextMenu.style.display = 'none';
+        });
 
+        // Удаление
+        document.getElementById('msgDeleteBtn').addEventListener('click', async () => {
+            if (!window.currentMsgId) return;
+            messageContextMenu.style.display = 'none';
+            
+            if (confirm('Удалить это сообщение?')) {
+                const { error } = await supabaseClient.from('messages').delete().eq('id', window.currentMsgId);
+                if (!error) {
+                    // Удаляем из DOM
+                    const el = document.querySelector(`.message[data-id="${window.currentMsgId}"]`);
+                    if (el) el.remove();
+                } else {
+                    alert("Ошибка удаления: " + error.message);
+                }
+            }
+        });
+
+        // Пересылка
+        const forwardModal = document.getElementById('forwardModal');
+        const forwardChatList = document.getElementById('forwardChatList');
+
+        document.getElementById('msgForwardBtn').addEventListener('click', () => {
+            if (!window.currentMsgText) return;
+            messageContextMenu.style.display = 'none';
+            
+            // Заполняем список чатов для пересылки
+            forwardChatList.innerHTML = '';
+            chats.forEach(chat => {
+                const btn = document.createElement('button');
+                btn.textContent = chat.name;
+                btn.style.cssText = 'padding: 10px; border: 2px solid black; border-radius: 10px; cursor: pointer; font-weight: bold; background: white; color: black;';
+                btn.onclick = async () => {
+                    let currentName = usernameInput.value.trim() || generateRandomUsername();
+                    
+                    // Отправляем сообщение в выбранный чат
+                    await supabaseClient.from('messages').insert({
+                        chat_id: chat.id.toString(),
+                        username: currentName,
+                        text: window.currentMsgText // Пересылаем оригинальный текст (с тегами)
+                    });
+                    
+                    forwardModal.classList.remove('active');
+                    alert('Переслано в чат: ' + chat.name);
+                };
+                forwardChatList.appendChild(btn);
+            });
+            
+            forwardModal.classList.add('active');
+        });
+
+        document.getElementById('cancelForwardBtn').addEventListener('click', () => {
+            forwardModal.classList.remove('active');
+        });
         setupGlobalRealtime();
     </script>
 </body>
