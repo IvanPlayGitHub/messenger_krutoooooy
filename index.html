@@ -989,7 +989,7 @@
                 participantsContainer.appendChild(more);
             }
         }
-                function appendMessageToDOM(msg) {
+        function appendMessageToDOM(msg) {
             const msgDiv = document.createElement('div');
             msgDiv.className = `message ${msg.username === usernameInput.value.trim() ? 'own' : ''}`;
             msgDiv.dataset.id = msg.id; 
@@ -1014,12 +1014,12 @@
             finalHTML = finalHTML.replace(/\[audio name="(.*?)"\](.*?)\[\/audio\]/g, (match, fileName, url) => {
                 return `
                 <div class="audio-player" data-url="${url}">
-                    <audio src="${url}" preload="metadata"></audio>
+                    <audio src="${url}" preload="metadata" crossorigin="anonymous" playsinline></audio>
                     <button class="audio-play-btn">▶</button>
                     <div class="audio-info">
                         <div class="audio-top-row">
                             <span class="audio-filename" title="${fileName}">${fileName}</span>
-                            <span class="audio-time">0:00 / 0:00</span>
+                            <span class="audio-time">Загрузка...</span>
                         </div>
                         <div class="audio-waveform">
                             <canvas class="waveform-canvas"></canvas>
@@ -1065,19 +1065,27 @@
                 const canvas = player.querySelector('.waveform-canvas');
                 const ctx = canvas.getContext('2d');
 
-                // Локальная переменная для пиков ИМЕННО ЭТОГО аудио
                 let localPeaks = null; 
 
                 function formatTime(sec) {
-                    if (isNaN(sec) || !isFinite(sec)) return '0:00';
+                    if (isNaN(sec) || !isFinite(sec) || sec === 0) return '0:00';
                     const m = Math.floor(sec / 60);
                     const s = Math.floor(sec % 60).toString().padStart(2, '0');
                     return `${m}:${s}`;
                 }
 
-                audio.addEventListener('loadedmetadata', () => {
-                    timeSpan.textContent = `0:00 / ${formatTime(audio.duration)}`;
-                });
+                // Обновляем время, как только загрузились метаданные
+                const updateDuration = () => {
+                    if (audio.duration && !isNaN(audio.duration)) {
+                        timeSpan.textContent = `0:00 / ${formatTime(audio.duration)}`;
+                    } else {
+                        // Если браузер затупил, пробуем принудительно загрузить
+                        audio.load();
+                    }
+                };
+
+                audio.addEventListener('loadedmetadata', updateDuration);
+                audio.addEventListener('durationchange', updateDuration);
 
                 // Локальная функция отрисовки
                 const drawThisWaveform = (progressPercent = 0) => {
@@ -1107,14 +1115,15 @@
                     });
                 };
 
-                // Обновление таймера и вейвформы
+                // Обновление таймера
                 audio.addEventListener('timeupdate', () => {
                     timeSpan.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
                     drawThisWaveform(audio.currentTime / audio.duration);
                 });
 
-                // Плей/Пауза
-                btn.addEventListener('click', () => {
+                // Плей/Пауза (Исправлено для мобилок)
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
                     document.querySelectorAll('audio').forEach(a => { 
                         if(a !== audio) { 
                             a.pause(); 
@@ -1124,9 +1133,18 @@
                     });
                     
                     if (audio.paused) {
-                        audio.play();
-                        btn.textContent = '⏸';
-                        player.classList.add('playing');
+                        // Если аудио не готово к воспроизведению, заставляем загрузить
+                        if (audio.readyState === 0) audio.load();
+                        
+                        audio.play().then(() => {
+                            btn.textContent = '⏸';
+                            player.classList.add('playing');
+                        }).catch(err => {
+                            console.warn("Ошибка воспроизведения (мобилки):", err);
+                            // Попытка перезагрузить и включить
+                            audio.load();
+                            setTimeout(() => audio.play(), 200);
+                        });
                     } else {
                         audio.pause();
                         btn.textContent = '▶';
@@ -1137,10 +1155,9 @@
                 audio.addEventListener('ended', () => {
                     btn.textContent = '▶';
                     player.classList.remove('playing');
-                    drawThisWaveform(0); // Сбрасываем вейвформу в начале
+                    drawThisWaveform(0); 
                 });
 
-                // Клик по вейвформе для перемотки
                 canvas.addEventListener('click', (e) => {
                     const rect = canvas.getBoundingClientRect();
                     const clickX = e.clientX - rect.left;
@@ -1148,15 +1165,20 @@
                     if (audio.duration) audio.currentTime = percent * audio.duration;
                 });
 
-                // Ресайз окна - перерисовка
                 window.addEventListener('resize', () => {
                     if (audio.duration) drawThisWaveform(audio.currentTime / audio.duration);
                 });
 
-                // --- ГЕНЕРАЦИЯ РЕАЛЬНОЙ ВЕЙВФОРМЫ ---
-                setTimeout(() => {
+                // --- ГЕНЕРАЦИЯ ВЕЙВФОРМЫ (С 3 ПОПЫТКАМИ) ---
+                let fetchAttempts = 0;
+                
+                function fetchWaveform() {
+                    fetchAttempts++;
                     fetch(audio.src)
-                        .then(res => res.arrayBuffer())
+                        .then(res => {
+                            if (!res.ok) throw new Error("Файл еще не готов");
+                            return res.arrayBuffer();
+                        })
                         .then(buffer => {
                             const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                             return audioCtx.decodeAudioData(buffer);
@@ -1165,7 +1187,7 @@
                             const channelData = audioBuffer.getChannelData(0);
                             const step = Math.ceil(channelData.length / 100); 
                             
-                            localPeaks = []; // Заполняем ЛОКАЛЬНЫЙ массив
+                            localPeaks = []; 
                             for (let i = 0; i < 100; i++) {
                                 let max = 0;
                                 for (let j = 0; j < step; j++) {
@@ -1175,15 +1197,21 @@
                                 localPeaks.push(max);
                             }
                             
-                            drawThisWaveform(0); // Первичная отрисовка
+                            drawThisWaveform(0); 
                         })
                         .catch(err => {
-                            console.warn("Не удалось загрузить вейвформу:", err);
-                            // Фоллбек: простая линия
-                            ctx.fillStyle = '#999';
-                            ctx.fillRect(0, canvas.offsetHeight/2, canvas.offsetWidth, 2);
+                            console.warn(`Попытка ${fetchAttempts} не удалась:`, err.message);
+                            if (fetchAttempts < 3) {
+                                // Если файл еще не разошелся на серверах, ждем 1.5 сек и пробуем снова
+                                setTimeout(fetchWaveform, 1500); 
+                            } else {
+                                ctx.fillStyle = '#999';
+                                ctx.fillRect(0, canvas.offsetHeight/2, canvas.offsetWidth, 2);
+                            }
                         });
-                }, 100);
+                }
+
+                setTimeout(fetchWaveform, 500); // Первая попытка через полсекунды
             });
         }
         async function renderMessages() {
