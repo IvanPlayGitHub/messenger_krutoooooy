@@ -285,6 +285,16 @@
 
         .audio-waveform { width: 100%; height: 24px; cursor: pointer; position: relative; }
         .audio-waveform canvas { width: 100%; height: 100%; display: block; }
+        /* Стили для записи аудио */
+        #recordAudioBtn.recording {
+            background-color: #ffcccc !important;
+            color: red !important;
+            animation: pulseRecord 1s infinite alternate;
+        }
+        @keyframes pulseRecord {
+            from { box-shadow: 0 0 0px red; }
+            to { box-shadow: 0 0 10px red; }
+        }
     </style>
 </head>
 <body>
@@ -355,6 +365,9 @@
             <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
                 <input type="file" id="fileInput" style="display: none;">
                 <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
+
+		<button id="recordAudioBtn" title="Записать голосовое (ПКМ - выбор микрофона)">🎤</button>
+
                 <input type="text" id="messageInput" placeholder="Написать сообщение..." autocomplete="off">
                 <button id="sendBtn">></button>
             </div>
@@ -377,6 +390,10 @@
                 <button id="cancelForwardBtn">Отмена</button>
             </div>
         </div>
+    </div>
+    <!-- Меню выбора микрофона -->
+    <div class="custom-context-menu" id="micContextMenu" style="z-index: 10002;">
+        <!-- Сюда добавятся доступные микрофоны через JS -->
     </div>
     <div class="modal-overlay" id="createChatModal">
         <div class="modal-content">
@@ -1433,6 +1450,139 @@
 
         document.getElementById('cancelForwardBtn').addEventListener('click', () => {
             forwardModal.classList.remove('active');
+        });
+        // --- ЛОГИКА ЗАПИСИ ГОЛОСОВЫХ ---
+        const recordAudioBtn = document.getElementById('recordAudioBtn');
+        const micContextMenu = document.getElementById('micContextMenu');
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+        let selectedMicId = null; // По умолчанию системный
+        let recordingStartTime;
+
+        // 1. Показываем меню выбора микрофона по ПКМ
+        recordAudioBtn.addEventListener('contextmenu', async (e) => {
+            e.preventDefault();
+            if (isRecording) return;
+
+            micContextMenu.innerHTML = '';
+            try {
+                // Запрашиваем доступ, чтобы получить названия устройств
+                await navigator.mediaDevices.getUserMedia({ audio: true });
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const audioInputs = devices.filter(device => device.kind === 'audioinput');
+
+                audioInputs.forEach(device => {
+                    const btn = document.createElement('button');
+                    btn.textContent = device.label || `Микрофон ${device.deviceId.slice(0, 5)}...`;
+                    if (device.deviceId === selectedMicId) btn.style.background = '#d0e8ff';
+                    
+                    btn.onclick = () => {
+                        selectedMicId = device.deviceId;
+                        micContextMenu.style.display = 'none';
+                    };
+                    micContextMenu.appendChild(btn);
+                });
+
+                micContextMenu.style.display = 'flex';
+                let x = e.clientX, y = e.clientY;
+                if (x + micContextMenu.offsetWidth > window.innerWidth) x -= micContextMenu.offsetWidth;
+                if (y + micContextMenu.offsetHeight > window.innerHeight) y -= micContextMenu.offsetHeight;
+                micContextMenu.style.left = `${x}px`;
+                micContextMenu.style.top = `${y}px`;
+
+            } catch (err) {
+                alert("Нет доступа к микрофону. Разрешите доступ в настройках браузера.");
+            }
+        });
+
+        // Закрытие меню при клике
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#micContextMenu') && e.target !== recordAudioBtn) {
+                micContextMenu.style.display = 'none';
+            }
+        });
+
+        // 2. Сама запись
+        recordAudioBtn.addEventListener('click', async () => {
+            if (isRecording) {
+                // ОСТАНОВКА ЗАПИСИ
+                mediaRecorder.stop();
+                isRecording = false;
+                recordAudioBtn.classList.remove('recording');
+                recordAudioBtn.textContent = '🎤';
+                return;
+            }
+
+            // СТАРТ ЗАПИСИ
+            if (!activeChatId) return;
+            
+            try {
+                const constraints = { 
+                    audio: selectedMicId ? { deviceId: { exact: selectedMicId } } : true 
+                };
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                
+                // Определяем поддерживаемый формат
+                let mimeType = 'audio/webm';
+                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'audio/mp4'; // Для Safari
+                
+                mediaRecorder = new MediaRecorder(stream, { mimeType });
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstop = async () => {
+                    // Останавливаем дорожку микрофона
+                    stream.getTracks().forEach(track => track.stop());
+
+                    const audioBlob = new Blob(audioChunks, { type: mimeType });
+                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+                    
+                    // Создаем файл из записанного блоба
+                    const file = new File([audioBlob], `Голосовое_${Date.now()}.${ext}`, { type: mimeType });
+
+                    // Загружаем в Supabase (используем ту же логику, что и для файлов)
+                    recordAudioBtn.textContent = '⏳';
+                    recordAudioBtn.disabled = true;
+
+                    const fileName = `${Date.now()}.${ext}`;
+                    const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                    const filePath = `${safeChatId}/${fileName}`;
+
+                    const { error: uploadError } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
+                    
+                    if (uploadError) {
+                        alert('Ошибка загрузки голосового: ' + uploadError.message);
+                    } else {
+                        const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                        
+                        let currentName = usernameInput.value.trim() || generateRandomUsername();
+                        const fileMarkup = ` [audio name="🎤 Голосовое сообщение"]${urlData.publicUrl}[/audio]`;
+
+                        await supabaseClient.from('messages').insert({ 
+                            chat_id: activeChatId.toString(), 
+                            username: currentName, 
+                            text: fileMarkup.trim()
+                        });
+                    }
+                    
+                    recordAudioBtn.textContent = '🎤';
+                    recordAudioBtn.disabled = false;
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                recordAudioBtn.classList.add('recording');
+                recordAudioBtn.textContent = '⏹️';
+                recordingStartTime = Date.now();
+
+            } catch (err) {
+                console.error(err);
+                alert("Не удалось начать запись. Проверьте доступ к микрофону.");
+            }
         });
         setupGlobalRealtime();
     </script>
