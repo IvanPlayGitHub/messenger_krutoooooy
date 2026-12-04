@@ -1270,7 +1270,15 @@
             });
 
             // Фоновое видео (появление в зоне видимости)
+            // --- ФОНОВОЕ ВИДЕО (ВИДЕО К ТЕКСТОВОМУ СООБЩЕНИЮ) ---
             if (magicVideoUrl) {
+                // Добавляем иконку видео рядом с ником, как для аудио
+                const videoIcon = document.createElement('span');
+                videoIcon.className = 'magic-sound-indicator';
+                videoIcon.textContent = '🎬';
+                videoIcon.title = 'Сообщение с фоновым видео';
+                senderDiv.appendChild(videoIcon);
+
                 const chatArea = document.querySelector('.chat-area');
                 let bgContainer = document.getElementById('bg-video-container');
                 
@@ -1283,21 +1291,42 @@
                 const bgObserver = new IntersectionObserver((entries) => {
                     entries.forEach(entry => {
                         if (entry.isIntersecting) {
-                            if (bgContainer.dataset.url !== magicVideoUrl) {
-                                // Включаем звук (убираем muted)
+                            // Проверяем, играло ли уже видео для этого сообщения (как у аудио)
+                            if (!msgDiv.dataset.magicVideoPlayed) {
+                                msgDiv.dataset.magicVideoPlayed = "true";
+                                
                                 bgContainer.innerHTML = `<video src="${magicVideoUrl}" playsinline></video>`;
-                                bgContainer.dataset.url = magicVideoUrl;
                                 bgContainer.style.display = 'block';
                                 const vidEl = bgContainer.querySelector('video');
                                 vidEl.volume = 0.5; // Делаем звук фона чуть тише
-                                vidEl.play().catch(e => console.warn("Автоплей фона заблокирован:", e));
+                                
+                                vidEl.play().catch(e => {
+                                    console.warn("Автоплей видео заблокирован", e);
+                                    // Если браузер заблокировал автоплей, запускаем по клику на иконку
+                                    videoIcon.style.cursor = 'pointer';
+                                    videoIcon.onclick = () => {
+                                        bgContainer.style.display = 'block';
+                                        vidEl.currentTime = 0;
+                                        vidEl.play();
+                                    };
+                                });
+
+                                // Когда видео закончится, плавно скрываем фон
+                                vidEl.onended = () => {
+                                    bgContainer.style.display = 'none';
+                                };
+                            } else {
+                                // Если видео уже играло, но мы вернулись к сообщению
+                                const vidEl = bgContainer.querySelector('video');
+                                // Если оно не доиграло до конца, показываем его снова
+                                if (vidEl && vidEl.paused && vidEl.currentTime < vidEl.duration && vidEl.currentTime > 0) {
+                                    bgContainer.style.display = 'block';
+                                }
                             }
                         } else {
-                            if (bgContainer.dataset.url === magicVideoUrl) {
+                            // Если сообщение ушло из зоны видимости, скрываем видео с фона
+                            if (bgContainer.style.display === 'block' && bgContainer.querySelector('video')) {
                                 bgContainer.style.display = 'none';
-                                const vidEl = bgContainer.querySelector('video');
-                                if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; }
-                                bgContainer.dataset.url = '';
                             }
                         }
                     });
