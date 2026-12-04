@@ -1398,7 +1398,7 @@
 
         async function sendMessage() {
             const text = messageInput.value.trim();
-            if ((text === '' && !attachedFile) || activeChatId === null || !supabaseClient) return;
+            if ((text === '' && !attachedFile && !attachedMagicAudio) || activeChatId === null || !supabaseClient) return;
 
             let currentName = usernameInput.value.trim() || generateRandomUsername();
             usernameInput.value = currentName;
@@ -1409,10 +1409,31 @@
 
             let fileMarkup = '';
 
-            // 1. Обработка обычного файла
+            // 1. Обработка обычного файла (прикрепленного через скрепку)
             if (attachedFile) {
-                // ... (твой старый код загрузки attachedFile в Supabase Storage)
-                // Вставь сюда старый блок if (attachedFile) { ... }
+                const fileExt = attachedFile.name.split('.').pop().toLowerCase() || 'file';
+                const fileName = `${Date.now()}.${fileExt}`;
+                const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                const filePath = `${safeChatId}/${fileName}`;
+
+                const { error: uploadError } = await supabaseClient.storage.from('chat-images').upload(filePath, attachedFile);
+                
+                if (!uploadError) {
+                    const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                    
+                    if (attachedFile.type.startsWith('image/')) {
+                        fileMarkup = ` [img]${urlData.publicUrl}[/img]`;
+                    } else if (attachedFile.type.startsWith('audio/')) {
+                        fileMarkup = ` [audio name="${attachedFile.name}"]${urlData.publicUrl}[/audio]`;
+                    } else {
+                        fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
+                    }
+                } else {
+                    alert('Ошибка загрузки файла: ' + uploadError.message);
+                    sendBtn.textContent = '>';
+                    sendBtn.disabled = false;
+                    return;
+                }
             }
 
             // 2. Обработка магического звука
@@ -1439,7 +1460,10 @@
             sendBtn.textContent = '>';
             sendBtn.disabled = false;
 
-            if (!error) {
+            if (error) {
+                console.error('Ошибка отправки:', error);
+                alert('Не удалось отправить сообщение.');
+            } else {
                 messageInput.value = ''; 
                 clearAttachment();
                 // Сбрасываем магический звук
