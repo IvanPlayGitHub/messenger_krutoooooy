@@ -1113,11 +1113,7 @@
                 safeText = safeText.replace(/\[msg-video\].*?\[\/msg-video\]/g, '');
             }
 
-            // Парсим видеокружки
-            finalHTML = finalHTML.replace(/\[vnote\](.*?)\[\/vnote\]/g, (match, url) => {
-                return `<br><video src="${url}" class="video-note" loop muted autoplay playsinline data-url="${url}"></video>`;
-            });
-
+            // ВОТ ЗДЕСЬ СОЗДАЕТСЯ ПЕРЕМЕННАЯ finalHTML
             // Парсим картинки
             let finalHTML = safeText.replace(/\[img\](.*?)\[\/img\]/g, (match, url) => {
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
@@ -1125,7 +1121,12 @@
 
             // Парсим обычное видео
             finalHTML = finalHTML.replace(/\[video name="(.*?)"\](.*?)\[\/video\]/g, (match, fileName, url) => {
-                return `<br><video src="${url}" class="msg-video" loop muted autoplay playsinline data-url="${url}"></video>`;
+                return `<br><video src="${url}" class="msg-video" controls playsinline preload="metadata" style="max-width: 100%; border-radius: 10px; border: 2px solid black;"></video>`;
+            });
+
+            // Парсим видеокружки (ВОТ ОНА, ТВОЯ НОВАЯ СТРОЧКА)
+            finalHTML = finalHTML.replace(/\[vnote\](.*?)\[\/vnote\]/g, (match, url) => {
+                return `<br><video src="${url}" class="video-note" loop muted autoplay playsinline data-url="${url}"></video>`;
             });
 
             // Парсим аудио
@@ -1280,23 +1281,21 @@
                 setTimeout(fetchWaveform, 500); 
             });
 
-            // --- КЛИКИ ПО МЕДИА И ФОНОВОЕ ВИДЕО (Вынесено из цикла выше) ---
+            // --- КЛИКИ ПО МЕДИА ---
             msgDiv.querySelectorAll('img').forEach(img => {
                 if(!img.classList.contains('magic-sound-indicator')) {
                     img.addEventListener('click', () => openMediaModal(img.src, 'image'));
                 }
             });
+            msgDiv.querySelectorAll('.msg-video').forEach(vid => {
+                vid.addEventListener('click', () => openMediaModal(vid.src, 'video'));
+            });
             msgDiv.querySelectorAll('.video-note').forEach(vid => {
                 vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
             });
-            msgDiv.querySelectorAll('.msg-video').forEach(vid => {
-                vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
-            });
 
-            // Фоновое видео (появление в зоне видимости)
             // --- ФОНОВОЕ ВИДЕО (ВИДЕО К ТЕКСТОВОМУ СООБЩЕНИЮ) ---
             if (magicVideoUrl) {
-                // Добавляем иконку видео рядом с ником, как для аудио
                 const videoIcon = document.createElement('span');
                 videoIcon.className = 'magic-sound-indicator';
                 videoIcon.textContent = '🎬';
@@ -1315,18 +1314,15 @@
                 const bgObserver = new IntersectionObserver((entries) => {
                     entries.forEach(entry => {
                         if (entry.isIntersecting) {
-                            // Проверяем, играло ли уже видео для этого сообщения (как у аудио)
                             if (!msgDiv.dataset.magicVideoPlayed) {
                                 msgDiv.dataset.magicVideoPlayed = "true";
                                 
                                 bgContainer.innerHTML = `<video src="${magicVideoUrl}" playsinline></video>`;
                                 bgContainer.style.display = 'block';
                                 const vidEl = bgContainer.querySelector('video');
-                                vidEl.volume = 0.5; // Делаем звук фона чуть тише
+                                vidEl.volume = 0.5; 
                                 
                                 vidEl.play().catch(e => {
-                                    console.warn("Автоплей видео заблокирован", e);
-                                    // Если браузер заблокировал автоплей, запускаем по клику на иконку
                                     videoIcon.style.cursor = 'pointer';
                                     videoIcon.onclick = () => {
                                         bgContainer.style.display = 'block';
@@ -1335,20 +1331,14 @@
                                     };
                                 });
 
-                                // Когда видео закончится, плавно скрываем фон
-                                vidEl.onended = () => {
-                                    bgContainer.style.display = 'none';
-                                };
+                                vidEl.onended = () => { bgContainer.style.display = 'none'; };
                             } else {
-                                // Если видео уже играло, но мы вернулись к сообщению
                                 const vidEl = bgContainer.querySelector('video');
-                                // Если оно не доиграло до конца, показываем его снова
                                 if (vidEl && vidEl.paused && vidEl.currentTime < vidEl.duration && vidEl.currentTime > 0) {
                                     bgContainer.style.display = 'block';
                                 }
                             }
                         } else {
-                            // Если сообщение ушло из зоны видимости, скрываем видео с фона
                             if (bgContainer.style.display === 'block' && bgContainer.querySelector('video')) {
                                 bgContainer.style.display = 'none';
                             }
