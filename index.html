@@ -297,21 +297,6 @@
             from { box-shadow: 0 0 0px red; }
             to { box-shadow: 0 0 10px red; }
         }
-        /* Индикатор того, что к сообщению прикреплен звук */
-        .magic-sound-indicator {
-            display: inline-block; margin-left: 5px; font-size: 14px; cursor: pointer;
-            animation: pulseSound 1.5s infinite; user-select: none;
-        }
-        @keyframes pulseSound {
-            0% { transform: scale(1); opacity: 0.7; }
-            50% { transform: scale(1.2); opacity: 1; }
-            100% { transform: scale(1); opacity: 0.7; }
-        }
-        /* Красная кнопка записи */
-        #magicRecordBtn.recording {
-            background-color: #ffcccc !important;
-            animation: pulseRecord 1s infinite alternate;
-        }
     </style>
 </head>
 <body>
@@ -381,10 +366,7 @@
 
             <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
                 <input type="file" id="fileInput" style="display: none;">
-
                 <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
-
-		<button id="magicWandBtn" title="Прикрепить звук к сообщению">🪄</button>
 
 		<button id="recordAudioBtn" title="Записать голосовое (ПКМ - выбор микрофона)">🎤</button>
 
@@ -414,21 +396,6 @@
     <!-- Меню выбора микрофона -->
     <div class="custom-context-menu" id="micContextMenu" style="z-index: 10002;">
         <!-- Сюда добавятся доступные микрофоны через JS -->
-    </div>
-    <!-- Модальное окно для записи звука к тексту -->
-    <div class="modal-overlay" id="magicAudioModal">
-        <div class="modal-content">
-            <h3 style="margin:0; text-align:center;">Магический звук 🪄</h3>
-            <p style="text-align:center; font-size:14px; color:#666;">Запишите звук, который проиграется, когда собеседник увидит ваше сообщение.</p>
-            <div style="display:flex; justify-content:center; margin: 15px 0;">
-                <button id="magicRecordBtn" style="width: 60px; height: 60px; border-radius: 50%; font-size: 24px; cursor: pointer; border: 3px solid black; background: white;">🎤</button>
-            </div>
-            <div id="magicStatus" style="text-align:center; font-weight:bold; margin-bottom:15px;">Нажмите для записи</div>
-            <div class="modal-actions">
-                <button id="magicCancelBtn">Отмена</button>
-                <button id="magicDoneBtn" style="background:#d0e8ff;" disabled>Готово</button>
-            </div>
-        </div>
     </div>
     <div class="modal-overlay" id="createChatModal">
         <div class="modal-content">
@@ -1040,14 +1007,6 @@
             // Защита от XSS
             let safeText = msg.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
             
-            // Вытаскиваем магический звук из текста
-            let magicAudioUrl = null;
-            const magicMatch = safeText.match(/\[msg-audio\](.*?)\[\/msg-audio\]/);
-            if (magicMatch) {
-                magicAudioUrl = magicMatch[1];
-                safeText = safeText.replace(/\[msg-audio\].*?\[\/msg-audio\]/g, ''); // Убираем тег из текста
-            }
-
             // Парсим картинки
             let finalHTML = safeText.replace(/\[img\](.*?)\[\/img\]/g, (match, url) => {
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
@@ -1098,38 +1057,6 @@
             });
 
             messagesContainer.appendChild(msgDiv);
-
-            // --- ВОСПРОИЗВЕДЕНИЕ МАГИЧЕСКОГО ЗВУКА ПРИ ПРОКРУТКЕ ---
-            if (magicAudioUrl) {
-                // Добавляем визуальный индикатор (динамик) рядом с ником
-                const soundIcon = document.createElement('span');
-                soundIcon.className = 'magic-sound-indicator';
-                soundIcon.textContent = '🔊';
-                soundIcon.title = 'Сообщение со звуком';
-                senderDiv.appendChild(soundIcon);
-
-                const hiddenAudio = new Audio(magicAudioUrl);
-                
-                // Слушаем, когда сообщение попадает в зону видимости
-                const observer = new IntersectionObserver((entries) => {
-                    entries.forEach(entry => {
-                        if (entry.isIntersecting) {
-                            // Если звук еще не играл
-                            if (hiddenAudio.paused && !hiddenAudio.dataset.played) {
-                                hiddenAudio.dataset.played = "true"; // Помечаем, чтобы не спамило
-                                hiddenAudio.play().catch(e => {
-                                    console.warn("Автовоспроизведение заблокировано. Нужен клик.", e);
-                                    // Если браузер заблокировал автоплей, вешаем клик на иконку
-                                    soundIcon.style.cursor = 'pointer';
-                                    soundIcon.onclick = () => { hiddenAudio.currentTime = 0; hiddenAudio.play(); };
-                                });
-                            }
-                        }
-                    });
-                }, { threshold: 0.5 }); // Срабатывает, когда видно 50% сообщения
-
-                observer.observe(msgDiv);
-            }
 
             // --- ИНИЦИАЛИЗАЦИЯ ПЛЕЕРА ---
             const audioPlayers = msgDiv.querySelectorAll('.audio-player');
@@ -1398,56 +1325,45 @@
 
         async function sendMessage() {
             const text = messageInput.value.trim();
+            // Отправляем, если есть текст ИЛИ прикреплен файл
             if ((text === '' && !attachedFile) || activeChatId === null || !supabaseClient) return;
 
             let currentName = usernameInput.value.trim() || generateRandomUsername();
             usernameInput.value = currentName;
             localStorage.setItem('myChatName', currentName);
             
-            sendBtn.textContent = '⏳'; 
+            sendBtn.textContent = '⏳'; // Показываем загрузку
             sendBtn.disabled = true;
 
             let fileMarkup = '';
 
-            // 1. Обработка обычного файла
+            // Если файл прикреплен — загружаем его в облако
             if (attachedFile) {
-                // ... (твой старый код загрузки attachedFile в Supabase Storage)
-                // Вставь сюда старый блок if (attachedFile) { ... }
-            }
-
-            // 2. Обработка магического звука
-            if (attachedMagicAudio) {
-                const fileName = `magic_${Date.now()}.webm`;
+                const fileExt = attachedFile.name.split('.').pop().toLowerCase() || 'file';
+                const fileName = `${Date.now()}.${fileExt}`;
                 const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
                 const filePath = `${safeChatId}/${fileName}`;
 
-                const { error: uploadError } = await supabaseClient.storage.from('chat-images').upload(filePath, attachedMagicAudio);
+                const { error: uploadError } = await supabaseClient.storage.from('chat-images').upload(filePath, attachedFile);
                 
-                if (!uploadError) {
-                    const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
-                    // Добавляем тег магического звука в конец сообщения
-                    fileMarkup += ` [msg-audio]${urlData.publicUrl}[/msg-audio]`;
+                if (uploadError) {
+                    alert('Ошибка загрузки файла: ' + uploadError.message);
+                    sendBtn.textContent = '>';
+                    sendBtn.disabled = false;
+                    return;
+                }
+
+                const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                
+                // Проверяем: если картинка — шлем как [img], если нет — как [file]
+                if (attachedFile.type.startsWith('image/')) {
+                    fileMarkup = ` [img]${urlData.publicUrl}[/img]`;
+                } else if (attachedFile.type.startsWith('audio/')) {
+                    fileMarkup = ` [audio name="${attachedFile.name}"]${urlData.publicUrl}[/audio]`;
+                } else {
+                    fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
                 }
             }
-
-            const finalText = (text + fileMarkup).trim();
-
-            const { error } = await supabaseClient.from('messages').insert({ 
-                chat_id: activeChatId.toString(), username: currentName, text: finalText 
-            });
-
-            sendBtn.textContent = '>';
-            sendBtn.disabled = false;
-
-            if (!error) {
-                messageInput.value = ''; 
-                clearAttachment();
-                // Сбрасываем магический звук
-                attachedMagicAudio = null;
-                magicWandBtn.style.boxShadow = "none";
-                magicWandBtn.title = "Прикрепить звук к сообщению";
-            }
-        }
 
             // Склеиваем текст и файл
             const finalText = (text + fileMarkup).trim();
@@ -1697,80 +1613,6 @@
                 console.error(err);
                 alert("Не удалось начать запись. Проверьте доступ к микрофону.");
             }
-        });
-        // --- ЛОГИКА МАГИЧЕСКОГО ЗВУКА ---
-        const magicWandBtn = document.getElementById('magicWandBtn');
-        const magicAudioModal = document.getElementById('magicAudioModal');
-        const magicRecordBtn = document.getElementById('magicRecordBtn');
-        const magicStatus = document.getElementById('magicStatus');
-        const magicDoneBtn = document.getElementById('magicDoneBtn');
-        const magicCancelBtn = document.getElementById('magicCancelBtn');
-
-        let magicMediaRecorder;
-        let magicAudioChunks = [];
-        let attachedMagicAudio = null; // Сюда сохраняем Blob файл
-        let isMagicRecording = false;
-
-        magicWandBtn.addEventListener('click', () => {
-            magicAudioModal.classList.add('active');
-            // Сбрасываем старое состояние
-            attachedMagicAudio = null;
-            magicStatus.textContent = "Нажмите для записи";
-            magicDoneBtn.disabled = true;
-            magicDoneBtn.textContent = "Готово";
-            magicWandBtn.style.boxShadow = "none"; // Убираем подсветку, если была
-        });
-
-        magicCancelBtn.addEventListener('click', () => {
-            magicAudioModal.classList.remove('active');
-            if (isMagicRecording) {
-                magicMediaRecorder.stop();
-                isMagicRecording = false;
-                magicRecordBtn.classList.remove('recording');
-            }
-        });
-
-        magicRecordBtn.addEventListener('click', async () => {
-            if (isMagicRecording) {
-                magicMediaRecorder.stop();
-                isMagicRecording = false;
-                magicRecordBtn.classList.remove('recording');
-                magicStatus.textContent = "Обработка...";
-                return;
-            }
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                magicMediaRecorder = new MediaRecorder(stream);
-                magicAudioChunks = [];
-
-                magicMediaRecorder.ondataavailable = e => {
-                    if (e.data.size > 0) magicAudioChunks.push(e.data);
-                };
-
-                magicMediaRecorder.onstop = () => {
-                    stream.getTracks().forEach(t => t.stop());
-                    attachedMagicAudio = new Blob(magicAudioChunks, { type: 'audio/webm' });
-                    magicStatus.textContent = "Звук записан!";
-                    magicDoneBtn.disabled = false;
-                    magicRecordBtn.textContent = "🎤";
-                };
-
-                magicMediaRecorder.start();
-                isMagicRecording = true;
-                magicRecordBtn.classList.add('recording');
-                magicRecordBtn.textContent = "⏹️";
-                magicStatus.textContent = "Идет запись...";
-            } catch (err) {
-                alert("Нет доступа к микрофону!");
-            }
-        });
-
-        magicDoneBtn.addEventListener('click', () => {
-            magicAudioModal.classList.remove('active');
-            // Подсвечиваем палочку, чтобы показать, что звук прикреплен
-            magicWandBtn.style.boxShadow = "0 0 10px #00796b";
-            magicWandBtn.title = "Звук прикреплен к следующему сообщению!";
         });
         setupGlobalRealtime();
     </script>
