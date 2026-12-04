@@ -1473,9 +1473,9 @@
             attachmentPreview.style.display = 'none';
         }
 
-        async function sendMessage() {
+                async function sendMessage() {
             const text = messageInput.value.trim();
-            if ((text === '' && !attachedFile && !attachedMagicAudio) || activeChatId === null || !supabaseClient) return;
+            if ((text === '' && !attachedFile && !attachedMagicAudio && !attachedMagicVideo) || activeChatId === null || !supabaseClient) return;
 
             let currentName = usernameInput.value.trim() || generateRandomUsername();
             usernameInput.value = currentName;
@@ -1503,6 +1503,10 @@
                     } else if (attachedFile.type.startsWith('video/')) {
                         fileMarkup = ` [video name="${attachedFile.name}"]${urlData.publicUrl}[/video]`;
                     } else if (attachedFile.type.startsWith('audio/')) {
+                        fileMarkup = ` [audio name="${attachedFile.name}"]${urlData.publicUrl}[/audio]`;
+                    } else {
+                        fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
+                    }
                 } else {
                     alert('Ошибка загрузки файла: ' + uploadError.message);
                     sendBtn.textContent = '>';
@@ -1521,16 +1525,13 @@
                 
                 if (!uploadError) {
                     const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
-                    // Добавляем тег магического звука в конец сообщения
                     fileMarkup += ` [msg-audio]${urlData.publicUrl}[/msg-audio]`;
                 }
             }
 
-            // (Это вставлять после блока if (attachedMagicAudio) { ... })
-            
             // 3. Обработка магического видео
             if (attachedMagicVideo) {
-                const fileName = `magic_vid_${Date.now()}.mp4`; // Браузер обычно конвертит видео в mp4/webm
+                const fileName = `magic_vid_${Date.now()}.mp4`; 
                 const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
                 const filePath = `${safeChatId}/${fileName}`;
 
@@ -1540,8 +1541,6 @@
                     const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
                     fileMarkup += ` [msg-video]${urlData.publicUrl}[/msg-video]`;
                 }
-                attachedMagicVideo = null;
-                magicVideoBtn.style.boxShadow = "none";
             }
 
             const finalText = (text + fileMarkup).trim();
@@ -1559,10 +1558,14 @@
             } else {
                 messageInput.value = ''; 
                 clearAttachment();
-                // Сбрасываем магический звук
+                // Сбрасываем магические штуки
                 attachedMagicAudio = null;
                 magicWandBtn.style.boxShadow = "none";
                 magicWandBtn.title = "Прикрепить звук к сообщению";
+                
+                attachedMagicVideo = null;
+                magicVideoBtn.style.boxShadow = "none";
+                magicVideoBtn.title = "Прикрепить фоновое видео к сообщению";
             }
         }
 
