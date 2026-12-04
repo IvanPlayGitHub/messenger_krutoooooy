@@ -1883,23 +1883,6 @@
             fullscreenImg.style.transform = `scale(${currentZoom})`;
         });
 
-        // --- МАГИЧЕСКОЕ ВИДЕО (ФОН) ---
-        const magicVideoBtn = document.getElementById('magicVideoBtn');
-        const magicVideoInput = document.getElementById('magicVideoInput');
-        let attachedMagicVideo = null;
-
-        magicVideoBtn.addEventListener('click', () => magicVideoInput.click());
-        
-        magicVideoInput.addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-            attachedMagicVideo = file;
-            // Подсвечиваем кнопку, показывая, что видео прикреплено
-            magicVideoBtn.style.boxShadow = "0 0 10px #ff3b30";
-            magicVideoBtn.title = "Фоновое видео прикреплено!";
-            magicVideoInput.value = ''; 
-        });
-
         setupGlobalRealtime();
     </script>
 </body>
