@@ -1473,25 +1473,6 @@
             }
         }
 
-            // Склеиваем текст и файл
-            const finalText = (text + fileMarkup).trim();
-
-            const { error } = await supabaseClient.from('messages').insert({ 
-                chat_id: activeChatId.toString(), username: currentName, text: finalText 
-            });
-
-            sendBtn.textContent = '>';
-            sendBtn.disabled = false;
-
-            if (error) {
-                console.error('Ошибка отправки:', error);
-                alert('Не удалось отправить сообщение.');
-            } else {
-                messageInput.value = ''; // Очищаем поле
-                clearAttachment();       // Очищаем прикрепленный файл
-            }
-        }
-
         sendBtn.addEventListener('click', sendMessage);
         messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
 
