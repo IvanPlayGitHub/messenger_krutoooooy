@@ -312,6 +312,23 @@
             background-color: #ffcccc !important;
             animation: pulseRecord 1s infinite alternate;
         }
+        /* --- МОДАЛКА ДЛЯ МЕДИА --- */
+        .media-modal { display: none; position: fixed; z-index: 20000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); justify-content: center; align-items: center; overflow: hidden; }
+        .fullscreen-content { max-width: 90%; max-height: 90%; transition: transform 0.1s ease-out; }
+        .close-media { position: absolute; top: 20px; right: 30px; color: #fff; font-size: 40px; font-weight: bold; cursor: pointer; z-index: 20001; user-select: none; }
+        
+        /* --- ВИДЕО В СООБЩЕНИЯХ --- */
+        .message video { max-width: 100%; border-radius: 10px; border: 2px solid black; margin-top: 5px; cursor: pointer; display: block; }
+        body.dark-mode .message video { border-color: white; }
+        
+        /* --- ФОНОВОЕ ВИДЕО ЧАТА --- */
+        #bg-video-container { 
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; 
+            z-index: -2; pointer-events: none; overflow: hidden; 
+            opacity: 0.3; display: none; transition: opacity 0.5s ease;
+        }
+        #bg-video-container video { width: 100%; height: 100%; object-fit: cover; }
+
     </style>
 </head>
 <body>
@@ -380,6 +397,10 @@
             </div>
 
             <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
+
+                <input type="file" id="magicVideoInput" accept="video/*" style="display: none;">
+                <button id="magicVideoBtn" title="Прикрепить фоновое видео к сообщению">🎬</button>
+
                 <input type="file" id="fileInput" style="display: none;">
 
                 <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
@@ -429,6 +450,12 @@
                 <button id="magicDoneBtn" style="background:#d0e8ff;" disabled>Готово</button>
             </div>
         </div>
+    </div>
+    <!-- Модальное окно для просмотра медиа на весь экран -->
+    <div id="mediaModal" class="media-modal">
+        <span class="close-media">&times;</span>
+        <img id="fullscreenImg" class="fullscreen-content" style="display:none;">
+        <video id="fullscreenVid" class="fullscreen-content" controls style="display:none;"></video>
     </div>
     <div class="modal-overlay" id="createChatModal">
         <div class="modal-content">
@@ -1048,9 +1075,22 @@
                 safeText = safeText.replace(/\[msg-audio\].*?\[\/msg-audio\]/g, ''); // Убираем тег из текста
             }
 
+            // (Добавь это рядом с парсингом магического аудио)
+            let magicVideoUrl = null;
+            const magicVidMatch = safeText.match(/\[msg-video\](.*?)\[\/msg-video\]/);
+            if (magicVidMatch) {
+                magicVideoUrl = magicVidMatch[1];
+                safeText = safeText.replace(/\[msg-video\].*?\[\/msg-video\]/g, '');
+            }
+
             // Парсим картинки
             let finalHTML = safeText.replace(/\[img\](.*?)\[\/img\]/g, (match, url) => {
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
+            });
+
+            // (Добавь это сразу после парсинга [img]...[/img])
+            finalHTML = finalHTML.replace(/\[video name="(.*?)"\](.*?)\[\/video\]/g, (match, fileName, url) => {
+                return `<br><video src="${url}" class="msg-video" loop muted autoplay playsinline data-url="${url}"></video>`;
             });
 
             // Парсим аудио
@@ -1287,6 +1327,43 @@
                 }
 
                 setTimeout(fetchWaveform, 500); // Первая попытка через полсекунды
+            // Клики по картинкам и видео для полного экрана
+            msgDiv.querySelectorAll('img').forEach(img => {
+                if(!img.classList.contains('magic-sound-indicator')) {
+                    img.addEventListener('click', () => openMediaModal(img.src, 'image'));
+                }
+            });
+            msgDiv.querySelectorAll('.msg-video').forEach(vid => {
+                vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
+            });
+
+            // Фоновое видео (появление в зоне видимости)
+            if (magicVideoUrl) {
+                const bgObserver = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            let bgContainer = document.getElementById('bg-video-container');
+                            if (!bgContainer) {
+                                bgContainer = document.createElement('div');
+                                bgContainer.id = 'bg-video-container';
+                                document.body.appendChild(bgContainer);
+                            }
+                            // Меняем видео только если оно отличается
+                            if (bgContainer.dataset.url !== magicVideoUrl) {
+                                bgContainer.innerHTML = `<video src="${magicVideoUrl}" loop muted autoplay playsinline></video>`;
+                                bgContainer.dataset.url = magicVideoUrl;
+                            }
+                            bgContainer.style.display = 'block';
+                        } else {
+                            const bgContainer = document.getElementById('bg-video-container');
+                            if (bgContainer && bgContainer.dataset.url === magicVideoUrl) {
+                                bgContainer.style.display = 'none';
+                            }
+                        }
+                    });
+                }, { threshold: 0.5 });
+                bgObserver.observe(msgDiv);
+            }
             });
         }
         async function renderMessages() {
@@ -1423,11 +1500,9 @@
                     
                     if (attachedFile.type.startsWith('image/')) {
                         fileMarkup = ` [img]${urlData.publicUrl}[/img]`;
+                    } else if (attachedFile.type.startsWith('video/')) {
+                        fileMarkup = ` [video name="${attachedFile.name}"]${urlData.publicUrl}[/video]`;
                     } else if (attachedFile.type.startsWith('audio/')) {
-                        fileMarkup = ` [audio name="${attachedFile.name}"]${urlData.publicUrl}[/audio]`;
-                    } else {
-                        fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
-                    }
                 } else {
                     alert('Ошибка загрузки файла: ' + uploadError.message);
                     sendBtn.textContent = '>';
@@ -1449,6 +1524,24 @@
                     // Добавляем тег магического звука в конец сообщения
                     fileMarkup += ` [msg-audio]${urlData.publicUrl}[/msg-audio]`;
                 }
+            }
+
+            // (Это вставлять после блока if (attachedMagicAudio) { ... })
+            
+            // 3. Обработка магического видео
+            if (attachedMagicVideo) {
+                const fileName = `magic_vid_${Date.now()}.mp4`; // Браузер обычно конвертит видео в mp4/webm
+                const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                const filePath = `${safeChatId}/${fileName}`;
+
+                const { error: uploadError } = await supabaseClient.storage.from('chat-images').upload(filePath, attachedMagicVideo);
+                
+                if (!uploadError) {
+                    const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                    fileMarkup += ` [msg-video]${urlData.publicUrl}[/msg-video]`;
+                }
+                attachedMagicVideo = null;
+                magicVideoBtn.style.boxShadow = "none";
             }
 
             const finalText = (text + fileMarkup).trim();
@@ -1777,6 +1870,63 @@
             magicWandBtn.style.boxShadow = "0 0 10px #00796b";
             magicWandBtn.title = "Звук прикреплен к следующему сообщению!";
         });
+        // --- ПОЛНОЭКРАННЫЙ ПРОСМОТР И ЗУМ ---
+        const mediaModal = document.getElementById('mediaModal');
+        const fullscreenImg = document.getElementById('fullscreenImg');
+        const fullscreenVid = document.getElementById('fullscreenVid');
+        let currentZoom = 1;
+
+        function openMediaModal(src, type) {
+            mediaModal.style.display = 'flex';
+            if (type === 'image') {
+                fullscreenImg.src = src;
+                fullscreenImg.style.display = 'block';
+                fullscreenVid.style.display = 'none';
+                currentZoom = 1;
+                fullscreenImg.style.transform = `scale(1)`;
+            } else {
+                fullscreenVid.src = src;
+                fullscreenVid.style.display = 'block';
+                fullscreenImg.style.display = 'none';
+                fullscreenVid.play();
+            }
+        }
+
+        function closeMediaModal() {
+            mediaModal.style.display = 'none';
+            fullscreenImg.src = '';
+            fullscreenVid.pause();
+            fullscreenVid.src = '';
+        }
+
+        document.querySelector('.close-media').onclick = closeMediaModal;
+        mediaModal.onclick = (e) => { if (e.target === mediaModal) closeMediaModal(); };
+
+        // Зум колесиком мыши
+        fullscreenImg.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            currentZoom += e.deltaY > 0 ? -0.1 : 0.1;
+            currentZoom = Math.max(0.5, Math.min(5, currentZoom)); // От 0.5x до 5x
+            fullscreenImg.style.transform = `scale(${currentZoom})`;
+        });
+
+        // --- МАГИЧЕСКОЕ ВИДЕО (ФОН) ---
+        const magicVideoBtn = document.getElementById('magicVideoBtn');
+        const magicVideoInput = document.getElementById('magicVideoInput');
+        let attachedMagicVideo = null;
+
+        magicVideoBtn.addEventListener('click', () => magicVideoInput.click());
+        
+        magicVideoInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            attachedMagicVideo = file;
+            // Подсвечиваем кнопку, показывая, что видео прикреплено
+            magicVideoBtn.style.boxShadow = "0 0 10px #ff3b30";
+            magicVideoBtn.title = "Фоновое видео прикреплено!";
+            magicVideoInput.value = ''; 
+        });
+
         setupGlobalRealtime();
     </script>
 </body>
