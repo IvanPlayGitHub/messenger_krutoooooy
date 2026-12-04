@@ -1285,7 +1285,7 @@
                         if (entry.isIntersecting) {
                             if (bgContainer.dataset.url !== magicVideoUrl) {
                                 // Включаем звук (убираем muted)
-                                bgContainer.innerHTML = `<video src="${magicVideoUrl}" loop playsinline></video>`;
+                                bgContainer.innerHTML = `<video src="${magicVideoUrl}" playsinline></video>`;
                                 bgContainer.dataset.url = magicVideoUrl;
                                 bgContainer.style.display = 'block';
                                 const vidEl = bgContainer.querySelector('video');
