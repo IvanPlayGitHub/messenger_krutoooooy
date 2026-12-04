@@ -1312,20 +1312,25 @@
             });
             msgDiv.querySelectorAll('.video-note').forEach(vid => {
                 vid.addEventListener('click', (e) => {
-                    e.stopPropagation(); // Чтобы не срабатывали другие клики
+                    e.stopPropagation(); 
                     
-                    // Переключаем класс для плавного увеличения/уменьшения
+                    // Переключаем класс для плавного зума
                     vid.classList.toggle('zoomed');
                     
-                    // Пауза/воспроизведение при клике
-                    if (vid.paused) {
-                        vid.play();
+                    // Если кружок увеличен (включился зум)
+                    if (vid.classList.contains('zoomed')) {
+                        vid.muted = false; // Включаем звук
+                        vid.currentTime = 0; // Начинаем с самого начала
+                        vid.play().catch(err => {
+                            console.warn("Браузер заблокировал звук при зуме:", err);
+                        });
                     } else {
-                        vid.pause();
+                        // Если зум выключен (вернулся в исходное состояние)
+                        vid.muted = true; // Выключаем звук
+                        vid.pause(); // Ставим на паузу
                     }
                 });
             });
-
             // --- ФОНОВОЕ ВИДЕО (ВИДЕО К ТЕКСТОВОМУ СООБЩЕНИЮ) ---
             if (magicVideoUrl) {
                 const videoIcon = document.createElement('span');
