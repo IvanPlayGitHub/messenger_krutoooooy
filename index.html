@@ -339,11 +339,20 @@
         .vnote-wrapper {
             display: inline-block;
             margin-top: 8px;
-            filter: drop-shadow(0 0 1px black) drop-shadow(0 0 1px black) drop-shadow(0 0 1px black);
+            /* Создаем строгую обводку из нескольких четких теней */
+            filter: 
+                drop-shadow(2px 0 0 black) drop-shadow(-2px 0 0 black) 
+                drop-shadow(0 2px 0 black) drop-shadow(0 -2px 0 black)
+                drop-shadow(1px 1px 0 black) drop-shadow(-1px -1px 0 black) 
+                drop-shadow(1px -1px 0 black) drop-shadow(-1px 1px 0 black);
             transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
         }
         body.dark-mode .vnote-wrapper {
-            filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px white) drop-shadow(0 0 1px white);
+            filter: 
+                drop-shadow(2px 0 0 white) drop-shadow(-2px 0 0 white) 
+                drop-shadow(0 2px 0 white) drop-shadow(0 -2px 0 white)
+                drop-shadow(1px 1px 0 white) drop-shadow(-1px -1px 0 white) 
+                drop-shadow(1px -1px 0 white) drop-shadow(-1px 1px 0 white);
         }
         .vnote-wrapper:has(.zoomed) {
             transform: scale(1.3);
@@ -2033,68 +2042,6 @@
             }
         });
 
-        // 2. Старт записи
-        recordVideoNoteBtn.addEventListener('click', async () => {
-            if (!activeChatId) return;
-            try {
-                const constraints = { 
-                    video: selectedCameraId ? { deviceId: { exact: selectedCameraId } } : true,
-                    audio: true 
-                };
-                videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
-                videoNotePreview.srcObject = videoNoteStream;
-                videoNoteModal.style.display = 'flex';
-
-                let mimeType = 'video/webm';
-                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
-
-                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType });
-                videoNoteChunks = [];
-
-                videoNoteRecorder.ondataavailable = e => {
-                    if (e.data.size > 0) videoNoteChunks.push(e.data);
-                };
-
-                videoNoteRecorder.onstop = async () => {
-                    videoNoteStream.getTracks().forEach(t => t.stop());
-                    videoNoteModal.style.display = 'none';
-
-                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
-                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-                    const file = new File([videoBlob], `circle_${Date.now()}.${ext}`, { type: mimeType });
-
-                    recordVideoNoteBtn.textContent = '⏳';
-                    recordVideoNoteBtn.disabled = true;
-
-                    const fileName = `${Date.now()}.${ext}`;
-                    const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
-                    const filePath = `${safeChatId}/${fileName}`;
-
-                    const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
-                    
-                    if (!error) {
-                        const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
-                        let currentName = usernameInput.value.trim() || generateRandomUsername();
-                        
-                        await supabaseClient.from('messages').insert({ 
-                            chat_id: activeChatId.toString(), 
-                            username: currentName, 
-                            text: `[vnote]${data.publicUrl}[/vnote]` 
-                        });
-                    } else {
-                        alert("Ошибка загрузки кружка");
-                    }
-                    recordVideoNoteBtn.textContent = '📹';
-                    recordVideoNoteBtn.disabled = false;
-                };
-
-                videoNoteRecorder.start();
-            } catch (err) {
-                console.error(err);
-                alert("Не удалось включить камеру.");
-            }
-        });
-
         // 3. Стоп и отмена
         stopVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') videoNoteRecorder.stop();
@@ -2171,8 +2118,6 @@
             drawShapeModal.classList.remove('active');
         });
         // --- ИНТЕГРАЦИЯ В МЕНЮ ПКМ ---
-        // ВАЖНО: Если у тебя в коде остался старый обработчик recordVideoNoteBtn.addEventListener('contextmenu', ...), УДАЛИ ЕГО.
-        // Оставь только этот:
         recordVideoNoteBtn.addEventListener('contextmenu', async (e) => {
             e.preventDefault();
             if (videoNoteModal.style.display === 'flex') return;
@@ -2186,8 +2131,7 @@
             drawBtn.onclick = () => {
                 cameraContextMenu.style.display = 'none';
                 clearCanvas();
-                toolDrawBtn.click(); // Сброс на кисть
-                drawShapeModal.classList.add('active');
+                drawShapeModal.classList.add('active'); // Открываем окно рисования
             };
             cameraContextMenu.appendChild(drawBtn);
 
@@ -2221,7 +2165,6 @@
                 cameraContextMenu.style.top = `${y}px`;
             } catch (err) { console.warn("Нет доступа к камере"); }
         });
-
         // --- ЗАПИСЬ ВИДЕО ---
         async function startVideoNoteRecording() {
             if (!activeChatId) return;
