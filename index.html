@@ -322,13 +322,17 @@
         body.dark-mode .message video { border-color: white; }
         
         /* --- ФОНОВОЕ ВИДЕО ЧАТА --- */
+        .chat-area { position: relative; } /* Убедимся, что позиционирование относительное */
+        
         #bg-video-container { 
-            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; 
-            z-index: -2; pointer-events: none; overflow: hidden; 
-            opacity: 0.3; display: none; transition: opacity 0.5s ease;
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            z-index: 0; pointer-events: none; overflow: hidden; 
+            opacity: 0.8; display: none; 
         }
         #bg-video-container video { width: 100%; height: 100%; object-fit: cover; }
-
+        
+        /* Поднимаем сообщения и шапку над фоновым видео */
+        .chat-header, .messages-container, .input-area { position: relative; z-index: 2; }
     </style>
 </head>
 <body>
@@ -398,8 +402,7 @@
 
             <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
 
-                <input type="file" id="magicVideoInput" accept="video/*" style="display: none;">
-                <button id="magicVideoBtn" title="Прикрепить фоновое видео к сообщению">🎬</button>
+
 
                 <input type="file" id="fileInput" style="display: none;">
 
@@ -441,10 +444,14 @@
         <div class="modal-content">
             <h3 style="margin:0; text-align:center;">Магический звук 🪄</h3>
             <p style="text-align:center; font-size:14px; color:#666;">Запишите звук, который проиграется, когда собеседник увидит ваше сообщение.</p>
-            <div style="display:flex; justify-content:center; margin: 15px 0;">
+            <div style="display:flex; justify-content:center; gap: 15px; margin: 15px 0;">
                 <button id="magicRecordBtn" style="width: 60px; height: 60px; border-radius: 50%; font-size: 24px; cursor: pointer; border: 3px solid black; background: white;">🎤</button>
+                <input type="file" id="magicVideoInput" accept="video/*" style="display: none;">
+                <button id="magicVideoBtn" style="width: 60px; height: 60px; border-radius: 50%; font-size: 24px; cursor: pointer; border: 3px solid black; background: white;" title="Прикрепить видео (до 10 сек)">🎬</button>
             </div>
             <div id="magicStatus" style="text-align:center; font-weight:bold; margin-bottom:15px;">Нажмите для записи</div>
+            <div id="magicVideoStatus" style="text-align:center; font-weight:bold; margin-bottom:15px; color: #00796b; display: none;"></div>
+
             <div class="modal-actions">
                 <button id="magicCancelBtn">Отмена</button>
                 <button id="magicDoneBtn" style="background:#d0e8ff;" disabled>Готово</button>
@@ -966,6 +973,13 @@
         }
 
         function selectChat(id) {
+            const bgContainer = document.getElementById('bg-video-container');
+            if (bgContainer) {
+                const vidEl = bgContainer.querySelector('video');
+                if (vidEl) vidEl.pause();
+                bgContainer.style.display = 'none';
+                bgContainer.dataset.url = '';
+            }
             if (isGameActive) stopGame();
             activeChatId = id;
             unreadCounts[id] = 0;
@@ -1255,25 +1269,35 @@
                 vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
             });
 
+            // Фоновое видео (появление в зоне видимости)
             if (magicVideoUrl) {
+                const chatArea = document.querySelector('.chat-area');
+                let bgContainer = document.getElementById('bg-video-container');
+                
+                if (!bgContainer) {
+                    bgContainer = document.createElement('div');
+                    bgContainer.id = 'bg-video-container';
+                    chatArea.insertBefore(bgContainer, chatArea.firstChild);
+                }
+
                 const bgObserver = new IntersectionObserver((entries) => {
                     entries.forEach(entry => {
                         if (entry.isIntersecting) {
-                            let bgContainer = document.getElementById('bg-video-container');
-                            if (!bgContainer) {
-                                bgContainer = document.createElement('div');
-                                bgContainer.id = 'bg-video-container';
-                                document.body.appendChild(bgContainer);
-                            }
                             if (bgContainer.dataset.url !== magicVideoUrl) {
-                                bgContainer.innerHTML = `<video src="${magicVideoUrl}" loop muted autoplay playsinline></video>`;
+                                // Включаем звук (убираем muted)
+                                bgContainer.innerHTML = `<video src="${magicVideoUrl}" loop playsinline></video>`;
                                 bgContainer.dataset.url = magicVideoUrl;
+                                bgContainer.style.display = 'block';
+                                const vidEl = bgContainer.querySelector('video');
+                                vidEl.volume = 0.5; // Делаем звук фона чуть тише
+                                vidEl.play().catch(e => console.warn("Автоплей фона заблокирован:", e));
                             }
-                            bgContainer.style.display = 'block';
                         } else {
-                            const bgContainer = document.getElementById('bg-video-container');
-                            if (bgContainer && bgContainer.dataset.url === magicVideoUrl) {
+                            if (bgContainer.dataset.url === magicVideoUrl) {
                                 bgContainer.style.display = 'none';
+                                const vidEl = bgContainer.querySelector('video');
+                                if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; }
+                                bgContainer.dataset.url = '';
                             }
                         }
                     });
@@ -1388,7 +1412,7 @@
             attachmentPreview.style.display = 'none';
         }
 
-                async function sendMessage() {
+	async function sendMessage() {
             const text = messageInput.value.trim();
             if ((text === '' && !attachedFile && !attachedMagicAudio && !attachedMagicVideo) || activeChatId === null || !supabaseClient) return;
 
@@ -1479,8 +1503,6 @@
                 magicWandBtn.title = "Прикрепить звук к сообщению";
                 
                 attachedMagicVideo = null;
-                magicVideoBtn.style.boxShadow = "none";
-                magicVideoBtn.title = "Прикрепить фоновое видео к сообщению";
             }
         }
 
@@ -1714,27 +1736,34 @@
                 alert("Не удалось начать запись. Проверьте доступ к микрофону.");
             }
         });
-        // --- ЛОГИКА МАГИЧЕСКОГО ЗВУКА ---
+        // --- ЛОГИКА МАГИЧЕСКОГО ЗВУКА И ВИДЕО ---
         const magicWandBtn = document.getElementById('magicWandBtn');
         const magicAudioModal = document.getElementById('magicAudioModal');
         const magicRecordBtn = document.getElementById('magicRecordBtn');
         const magicStatus = document.getElementById('magicStatus');
         const magicDoneBtn = document.getElementById('magicDoneBtn');
         const magicCancelBtn = document.getElementById('magicCancelBtn');
+        
+        const magicVideoBtn = document.getElementById('magicVideoBtn');
+        const magicVideoInput = document.getElementById('magicVideoInput');
+        const magicVideoStatus = document.getElementById('magicVideoStatus');
 
         let magicMediaRecorder;
         let magicAudioChunks = [];
-        let attachedMagicAudio = null; // Сюда сохраняем Blob файл
+        let attachedMagicAudio = null; 
+        let attachedMagicVideo = null; 
         let isMagicRecording = false;
 
         magicWandBtn.addEventListener('click', () => {
             magicAudioModal.classList.add('active');
-            // Сбрасываем старое состояние
+            // Сброс состояния
             attachedMagicAudio = null;
+            attachedMagicVideo = null;
             magicStatus.textContent = "Нажмите для записи";
+            magicVideoStatus.style.display = "none";
+            magicVideoStatus.textContent = "";
             magicDoneBtn.disabled = true;
-            magicDoneBtn.textContent = "Готово";
-            magicWandBtn.style.boxShadow = "none"; // Убираем подсветку, если была
+            magicWandBtn.style.boxShadow = "none"; 
         });
 
         magicCancelBtn.addEventListener('click', () => {
@@ -1744,6 +1773,31 @@
                 isMagicRecording = false;
                 magicRecordBtn.classList.remove('recording');
             }
+            attachedMagicVideo = null;
+        });
+
+        // Выбор видео
+        magicVideoBtn.addEventListener('click', () => magicVideoInput.click());
+        
+        magicVideoInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const video = document.createElement('video');
+            video.preload = 'metadata';
+            video.onloadedmetadata = function() {
+                window.URL.revokeObjectURL(video.src);
+                if (video.duration > 10.5) { // Небольшой запас
+                    alert("Видео слишком длинное! Максимум 10 секунд.");
+                    magicVideoInput.value = '';
+                    return;
+                }
+                attachedMagicVideo = file;
+                magicVideoStatus.textContent = "Видео прикреплено!";
+                magicVideoStatus.style.display = "block";
+                magicDoneBtn.disabled = false;
+            };
+            video.src = window.URL.createObjectURL(file);
         });
 
         magicRecordBtn.addEventListener('click', async () => {
@@ -1784,9 +1838,10 @@
 
         magicDoneBtn.addEventListener('click', () => {
             magicAudioModal.classList.remove('active');
-            // Подсвечиваем палочку, чтобы показать, что звук прикреплен
-            magicWandBtn.style.boxShadow = "0 0 10px #00796b";
-            magicWandBtn.title = "Звук прикреплен к следующему сообщению!";
+            if (attachedMagicAudio || attachedMagicVideo) {
+                magicWandBtn.style.boxShadow = "0 0 10px #00796b";
+                magicWandBtn.title = "Медиа прикреплено к следующему сообщению!";
+            }
         });
         // --- ПОЛНОЭКРАННЫЙ ПРОСМОТР И ЗУМ ---
         const mediaModal = document.getElementById('mediaModal');
