@@ -333,6 +333,13 @@
         
         /* Поднимаем сообщения и шапку над фоновым видео */
         .chat-header, .messages-container, .input-area { position: relative; z-index: 2; }
+        /* --- КРУЖКИ (ВИДЕОСООБЩЕНИЯ) --- */
+        .video-note {
+            width: 200px; height: 200px; border-radius: 50%; object-fit: cover;
+            border: 3px solid black; cursor: pointer; background: #000;
+            margin-top: 5px; display: block;
+        }
+        body.dark-mode .video-note { border-color: white; }
     </style>
 </head>
 <body>
@@ -402,7 +409,7 @@
 
             <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
 
-
+		<button id="recordVideoNoteBtn" title="Записать кружок (ПКМ - выбор камеры)">📹</button>
 
                 <input type="file" id="fileInput" style="display: none;">
 
@@ -463,6 +470,15 @@
         <span class="close-media">&times;</span>
         <img id="fullscreenImg" class="fullscreen-content" style="display:none;">
         <video id="fullscreenVid" class="fullscreen-content" controls style="display:none;"></video>
+    </div>
+    <!-- Меню выбора камеры -->
+    <div class="custom-context-menu" id="cameraContextMenu" style="z-index: 10002;"></div>
+
+    <!-- Модальное окно записи кружка -->
+    <div id="videoNoteModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 20000; justify-content: center; align-items: center; flex-direction: column;">
+        <video id="videoNotePreview" autoplay playsinline muted style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white; transform: scaleX(-1);"></video>
+        <button id="stopVideoNoteBtn" style="margin-top: 20px; padding: 15px 30px; border-radius: 50px; border: 3px solid white; background: red; color: white; font-size: 18px; font-weight: bold; cursor: pointer;">Остановить и отправить</button>
+        <button id="cancelVideoNoteBtn" style="margin-top: 10px; padding: 10px 20px; border-radius: 50px; border: none; background: transparent; color: white; font-size: 14px; cursor: pointer; text-decoration: underline;">Отмена</button>
     </div>
     <div class="modal-overlay" id="createChatModal">
         <div class="modal-content">
@@ -1097,6 +1113,11 @@
                 safeText = safeText.replace(/\[msg-video\].*?\[\/msg-video\]/g, '');
             }
 
+            // Парсим видеокружки
+            finalHTML = finalHTML.replace(/\[vnote\](.*?)\[\/vnote\]/g, (match, url) => {
+                return `<br><video src="${url}" class="video-note" loop muted autoplay playsinline data-url="${url}"></video>`;
+            });
+
             // Парсим картинки
             let finalHTML = safeText.replace(/\[img\](.*?)\[\/img\]/g, (match, url) => {
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
@@ -1264,6 +1285,9 @@
                 if(!img.classList.contains('magic-sound-indicator')) {
                     img.addEventListener('click', () => openMediaModal(img.src, 'image'));
                 }
+            });
+            msgDiv.querySelectorAll('.video-note').forEach(vid => {
+                vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
             });
             msgDiv.querySelectorAll('.msg-video').forEach(vid => {
                 vid.addEventListener('click', () => openMediaModal(vid.dataset.url, 'video'));
@@ -1911,7 +1935,131 @@
             currentZoom = Math.max(0.5, Math.min(5, currentZoom)); // От 0.5x до 5x
             fullscreenImg.style.transform = `scale(${currentZoom})`;
         });
+        // --- ЗАПИСЬ ВИДЕОКРУЖКОВ ---
+        const recordVideoNoteBtn = document.getElementById('recordVideoNoteBtn');
+        const videoNoteModal = document.getElementById('videoNoteModal');
+        const videoNotePreview = document.getElementById('videoNotePreview');
+        const stopVideoNoteBtn = document.getElementById('stopVideoNoteBtn');
+        const cancelVideoNoteBtn = document.getElementById('cancelVideoNoteBtn');
+        const cameraContextMenu = document.getElementById('cameraContextMenu');
 
+        let videoNoteStream;
+        let videoNoteRecorder;
+        let videoNoteChunks = [];
+        let selectedCameraId = null;
+
+        // 1. Выбор камеры по ПКМ
+        recordVideoNoteBtn.addEventListener('contextmenu', async (e) => {
+            e.preventDefault();
+            if (videoNoteModal.style.display === 'flex') return;
+
+            cameraContextMenu.innerHTML = '';
+            try {
+                await navigator.mediaDevices.getUserMedia({ video: true }); // Запрос для получения имен
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoInputs = devices.filter(d => d.kind === 'videoinput');
+
+                videoInputs.forEach(device => {
+                    const btn = document.createElement('button');
+                    btn.textContent = device.label || `Камера ${device.deviceId.slice(0, 5)}`;
+                    if (device.deviceId === selectedCameraId) btn.style.background = '#d0e8ff';
+                    btn.onclick = () => {
+                        selectedCameraId = device.deviceId;
+                        cameraContextMenu.style.display = 'none';
+                    };
+                    cameraContextMenu.appendChild(btn);
+                });
+
+                cameraContextMenu.style.display = 'flex';
+                let x = e.clientX, y = e.clientY;
+                if (x + cameraContextMenu.offsetWidth > window.innerWidth) x -= cameraContextMenu.offsetWidth;
+                if (y + cameraContextMenu.offsetHeight > window.innerHeight) y -= cameraContextMenu.offsetHeight;
+                cameraContextMenu.style.left = `${x}px`;
+                cameraContextMenu.style.top = `${y}px`;
+            } catch (err) { alert("Нет доступа к камере!"); }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#cameraContextMenu') && e.target !== recordVideoNoteBtn) {
+                cameraContextMenu.style.display = 'none';
+            }
+        });
+
+        // 2. Старт записи
+        recordVideoNoteBtn.addEventListener('click', async () => {
+            if (!activeChatId) return;
+            try {
+                const constraints = { 
+                    video: selectedCameraId ? { deviceId: { exact: selectedCameraId } } : true,
+                    audio: true 
+                };
+                videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
+                videoNotePreview.srcObject = videoNoteStream;
+                videoNoteModal.style.display = 'flex';
+
+                let mimeType = 'video/webm';
+                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
+
+                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType });
+                videoNoteChunks = [];
+
+                videoNoteRecorder.ondataavailable = e => {
+                    if (e.data.size > 0) videoNoteChunks.push(e.data);
+                };
+
+                videoNoteRecorder.onstop = async () => {
+                    videoNoteStream.getTracks().forEach(t => t.stop());
+                    videoNoteModal.style.display = 'none';
+
+                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
+                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+                    const file = new File([videoBlob], `circle_${Date.now()}.${ext}`, { type: mimeType });
+
+                    recordVideoNoteBtn.textContent = '⏳';
+                    recordVideoNoteBtn.disabled = true;
+
+                    const fileName = `${Date.now()}.${ext}`;
+                    const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                    const filePath = `${safeChatId}/${fileName}`;
+
+                    const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
+                    
+                    if (!error) {
+                        const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                        let currentName = usernameInput.value.trim() || generateRandomUsername();
+                        
+                        await supabaseClient.from('messages').insert({ 
+                            chat_id: activeChatId.toString(), 
+                            username: currentName, 
+                            text: `[vnote]${data.publicUrl}[/vnote]` 
+                        });
+                    } else {
+                        alert("Ошибка загрузки кружка");
+                    }
+                    recordVideoNoteBtn.textContent = '📹';
+                    recordVideoNoteBtn.disabled = false;
+                };
+
+                videoNoteRecorder.start();
+            } catch (err) {
+                console.error(err);
+                alert("Не удалось включить камеру.");
+            }
+        });
+
+        // 3. Стоп и отмена
+        stopVideoNoteBtn.addEventListener('click', () => {
+            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') videoNoteRecorder.stop();
+        });
+
+        cancelVideoNoteBtn.addEventListener('click', () => {
+            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
+                videoNoteRecorder.onstop = null; // Отменяем отправку
+                videoNoteRecorder.stop();
+            }
+            if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
+            videoNoteModal.style.display = 'none';
+        });
         setupGlobalRealtime();
     </script>
 </body>
