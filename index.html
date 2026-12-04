@@ -359,44 +359,33 @@
             z-index: 10;
             position: relative;
         }
-
-        .message .video-note {
-            width: 200px !important; 
-            height: 200px !important; 
-            object-fit: cover !important;
-            background: #000;
-            cursor: pointer; 
-            display: block;
-            border: none !important; /* Убираем рамку, так как есть обводка */
-            border-radius: 50%; /* По умолчанию круглый */
-        }
-        
-        .message .video-note.zoomed {
-            transform: scale(1.3) !important; /* На сколько увеличиваем при клике */
-            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
-            z-index: 10;
-            position: relative;
-        }
         
         body.dark-mode .message .video-note { 
             border-color: white !important; 
         }
         body.dark-mode .video-note { border-color: white; }
-
         /* --- КРУЖКИ (ВИДЕОСООБЩЕНИЯ) --- */
         .message .video-note {
             width: 200px !important; 
             height: 200px !important; 
-            border-radius: 50%; /* По умолчанию круглый */
             object-fit: cover !important;
-            border: 3px solid black !important; 
-            cursor: pointer; 
             background: #000;
-            margin-top: 5px; 
+            cursor: pointer; 
             display: block;
+            margin-top: 0; /* Отступ делает обертка */
+            border: none !important; /* Убираем старую рамку! Обводку делает обертка */
+            border-radius: 50%; /* Для обычных кружков */
             transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
             transform: scale(1);
         }
+
+        .message .video-note.zoomed { 
+            transform: scale(1.3) !important; 
+            z-index: 10; 
+            position: relative; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3); 
+        }
+
         /* Если применен clip-path, border-radius можно оставить, он не помешает */
         .message .video-note.zoomed { transform: scale(1.3) !important; z-index: 10; position: relative; box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
         body.dark-mode .message .video-note { border-color: white !important; }
