@@ -378,7 +378,13 @@
         /* Если применен clip-path, border-radius можно оставить, он не помешает */
         .message .video-note.zoomed { transform: scale(1.3) !important; z-index: 10; position: relative; box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
         body.dark-mode .message .video-note { border-color: white !important; }
-
+        /* Обводка для фигурных кружков */
+        .message .video-note[style*="clip-path"] {
+            filter: drop-shadow(0 0 2px black) drop-shadow(0 0 2px black) drop-shadow(0 0 2px black) !important;
+        }
+        body.dark-mode .message .video-note[style*="clip-path"] {
+            filter: drop-shadow(0 0 2px white) drop-shadow(0 0 2px white) drop-shadow(0 0 2px white) !important;
+        }
     </style>
 </head>
 <body>
@@ -517,8 +523,15 @@
     <div id="drawShapeModal" class="modal-overlay" style="z-index: 25000;">
         <div class="modal-content">
             <h3 style="margin:0; text-align:center;">Нарисуй форму кружка</h3>
-            <p style="text-align:center; font-size:12px; color:#666;">Замкни контур, чтобы форма применилась.</p>
+            <p style="text-align:center; font-size:12px; color:#666;">Замкни контур, чтобы добавить фигуру. Можно рисовать несколько раз.</p>
+            
+            <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 10px;">
+                <button id="toolDrawBtn" style="padding: 8px 15px; border: 2px solid black; border-radius: 8px; background: #d0e8ff; font-weight: bold; cursor: pointer;">✏️ Рисовать</button>
+                <button id="toolEraseBtn" style="padding: 8px 15px; border: 2px solid black; border-radius: 8px; background: white; font-weight: bold; cursor: pointer;">🧽 Ластик</button>
+            </div>
+
             <canvas id="drawCanvas" width="250" height="250" style="border: 3px solid black; border-radius: 10px; touch-action: none; background: #f4f4f4; align-self: center; cursor: crosshair;"></canvas>
+            
             <div class="modal-actions" style="margin-top: 10px;">
                 <button id="clearDrawBtn">Очистить</button>
                 <button id="saveDrawBtn" style="background:#d0e8ff;">Готово</button>
@@ -2126,14 +2139,32 @@
         const ctxDraw = drawCanvas.getContext('2d');
         const clearDrawBtn = document.getElementById('clearDrawBtn');
         const saveDrawBtn = document.getElementById('saveDrawBtn');
+        const toolDrawBtn = document.getElementById('toolDrawBtn');
+        const toolEraseBtn = document.getElementById('toolEraseBtn');
         
         let isDrawingShape = false;
         let drawPoints = [];
-        let currentClipPath = null; // Тут хранится форма (по умолчанию null = круг)
+        let currentClipPath = null; 
+        let toolMode = 'draw'; // 'draw' или 'erase'
+        let savedPaths = []; // Массив всех нарисованных фигур
+
+        // Переключение инструментов
+        toolDrawBtn.addEventListener('click', () => {
+            toolMode = 'draw';
+            toolDrawBtn.style.background = '#d0e8ff';
+            toolEraseBtn.style.background = 'white';
+        });
+
+        toolEraseBtn.addEventListener('click', () => {
+            toolMode = 'erase';
+            toolEraseBtn.style.background = '#d0e8ff';
+            toolDrawBtn.style.background = 'white';
+        });
 
         function clearCanvas() {
             ctxDraw.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
             drawPoints = [];
+            savedPaths = [];
             currentClipPath = null;
         }
         clearDrawBtn.addEventListener('click', clearCanvas);
@@ -2144,7 +2175,7 @@
             ctxDraw.beginPath();
             ctxDraw.moveTo(e.offsetX, e.offsetY);
             ctxDraw.lineWidth = 3;
-            ctxDraw.strokeStyle = 'black';
+            ctxDraw.strokeStyle = toolMode === 'erase' ? 'red' : 'black'; // Красный для ластика
         });
 
         drawCanvas.addEventListener('pointermove', (e) => {
@@ -2162,25 +2193,90 @@
             const last = drawPoints[drawPoints.length - 1];
             const distance = Math.hypot(first.x - last.x, first.y - last.y);
 
-            if (distance < 30) { // Если замкнули
+            if (distance < 30) { // Замыкаем
                 ctxDraw.closePath();
-                ctxDraw.fillStyle = 'rgba(0, 150, 0, 0.3)';
-                ctxDraw.fill();
                 
-                // Переводим в проценты для clip-path
-                currentClipPath = `polygon(${drawPoints.map(p => `${(p.x / 250) * 100}% ${(p.y / 250) * 100}%`).join(', ')})`;
+                // Визуализация
+                if (toolMode === 'erase') {
+                    // Стираем пиксели с холста (эффект дырки)
+                    ctxDraw.globalCompositeOperation = 'destination-out';
+                    ctxDraw.fill();
+                    ctxDraw.globalCompositeOperation = 'source-over'; // Возвращаем обратно
+                } else {
+                    // Закрашиваем зеленым
+                    ctxDraw.fillStyle = 'rgba(0, 150, 0, 0.3)';
+                    ctxDraw.fill();
+                }
+                
+                // Добавляем точки в общий массив путей
+                const pathStr = drawPoints.map(p => `${(p.x / 250) * 100}% ${(p.y / 250) * 100}%`).join(', ');
+                savedPaths.push(pathStr);
+                
+                // Собираем итоговый clip-path
+                currentClipPath = `polygon(${savedPaths.join(', ')})`;
             } else {
                 alert("Форма не замкнута! Соедини конец линии с началом.");
-                clearCanvas();
             }
         });
 
         saveDrawBtn.addEventListener('click', () => {
             if (!currentClipPath) {
-                alert("Сначала нарисуй и замкни форму!");
+                alert("Сначала нарисуй и замкни хотя бы одну форму!");
                 return;
             }
             drawShapeModal.classList.remove('active');
+        });
+
+        // --- ИНТЕГРАЦИЯ В МЕНЮ ПКМ ---
+        // ВАЖНО: Если у тебя в коде остался старый обработчик recordVideoNoteBtn.addEventListener('contextmenu', ...), УДАЛИ ЕГО.
+        // Оставь только этот:
+        recordVideoNoteBtn.addEventListener('contextmenu', async (e) => {
+            e.preventDefault();
+            if (videoNoteModal.style.display === 'flex') return;
+
+            cameraContextMenu.innerHTML = '';
+            
+            const drawBtn = document.createElement('button');
+            drawBtn.innerHTML = "Произвольная форма 🖌";
+            drawBtn.style.fontWeight = 'bold';
+            drawBtn.style.color = '#0056b3';
+            drawBtn.onclick = () => {
+                cameraContextMenu.style.display = 'none';
+                clearCanvas();
+                toolDrawBtn.click(); // Сброс на кисть
+                drawShapeModal.classList.add('active');
+            };
+            cameraContextMenu.appendChild(drawBtn);
+
+            const hr = document.createElement('hr');
+            hr.style.width = '100%';
+            hr.style.border = '1px solid #ccc';
+            cameraContextMenu.appendChild(hr);
+
+            // Выбор камеры
+            try {
+                await navigator.mediaDevices.getUserMedia({ video: true });
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoInputs = devices.filter(d => d.kind === 'videoinput');
+
+                videoInputs.forEach(device => {
+                    const btn = document.createElement('button');
+                    btn.textContent = device.label || `Камера ${device.deviceId.slice(0, 5)}`;
+                    if (device.deviceId === selectedCameraId) btn.style.background = '#d0e8ff';
+                    btn.onclick = () => {
+                        selectedCameraId = device.deviceId;
+                        cameraContextMenu.style.display = 'none';
+                    };
+                    cameraContextMenu.appendChild(btn);
+                });
+
+                cameraContextMenu.style.display = 'flex';
+                let x = e.clientX, y = e.clientY;
+                if (x + cameraContextMenu.offsetWidth > window.innerWidth) x -= cameraContextMenu.offsetWidth;
+                if (y + cameraContextMenu.offsetHeight > window.innerHeight) y -= cameraContextMenu.offsetHeight;
+                cameraContextMenu.style.left = `${x}px`;
+                cameraContextMenu.style.top = `${y}px`;
+            } catch (err) { console.warn("Нет доступа к камере"); }
         });
 
         // --- ИНТЕГРАЦИЯ В МЕНЮ ПКМ (КАМЕРА) ---
