@@ -566,8 +566,6 @@
             </div>
             <div class="messages-container" id="messagesContainer" style="display: none;">
                 <img id="frokCharacter" src="frok.gif" alt="Frok">
-                <!-- Холст для граффити теперь здесь, чтобы скроллиться с сообщениями -->
-                <canvas id="graffitiCanvas" style="position: absolute; top: 0; left: 0; z-index: 10; pointer-events: none; display: none; cursor: crosshair;"></canvas>
             </div>
 
             <!-- Блок превью прикрепленного файла -->
@@ -1184,6 +1182,9 @@
 
         function selectChat(id) {
             const bgContainer = document.getElementById('bg-video-container');
+
+            loadChatGraffiti(id);
+
             if (bgContainer) {
                 const vidEl = bgContainer.querySelector('video');
                 if (vidEl) vidEl.pause();
@@ -2542,7 +2543,16 @@
             }
         });
         // --- ЛОГИКА ГРАФФИТИ ---
-        const graffitiCanvas = document.getElementById('graffitiCanvas');
+         // --- ЛОГИКА ГРАФФИТИ ---
+        let graffitiCanvas = document.getElementById('graffitiCanvas');
+        // Если холста нет в HTML, создаем его
+        if (!graffitiCanvas) {
+            graffitiCanvas = document.createElement('canvas');
+            graffitiCanvas.id = 'graffitiCanvas';
+            graffitiCanvas.style.cssText = 'position: absolute; top: 0; left: 0; z-index: 10; pointer-events: none; display: none; cursor: crosshair;';
+            messagesContainer.appendChild(graffitiCanvas);
+        }
+
         const ctxGraf = graffitiCanvas.getContext('2d');
         const graffitiToolbar = document.getElementById('graffitiToolbar');
         const closeGraffitiBtn = document.getElementById('closeGraffitiBtn');
@@ -2554,69 +2564,103 @@
 
         let isGraffitiActive = false;
         let isDrawingGraf = false;
-        let currentTool = 'spray'; // 'spray' или 'eraser'
+        let currentTool = 'spray'; 
         let currentColor = '#FF0000';
-        let paintAmount = 100;
-        let lastPaintDate = localStorage.getItem('graffitiDate') || new Date().toDateString();
+        
+        let savedPaint = localStorage.getItem('graffitiPaint');
+        let paintAmount = savedPaint !== null ? parseFloat(savedPaint) : 100;
         let paintTimerInterval;
 
-        // Ежедневное восполнение краски
-        function checkPaintRefill() {
-            const today = new Date().toDateString();
-            if (lastPaintDate !== today) {
-                paintAmount = 100;
-                lastPaintDate = today;
-                localStorage.setItem('graffitiDate', today);
-                localStorage.setItem('graffitiPaint', paintAmount);
-            } else {
-      		  let savedPaint = localStorage.getItem('graffitiPaint');
-      		  paintAmount = savedPaint !== null ? parseFloat(savedPaint) : 100; // Теперь 0 не сбрасывается на 100
-            }
-            paintLevelBar.style.width = `${paintAmount}%`;
-        }
-
-        // Инициализация (вызываем при старте)
-        checkPaintRefill();
-
         // Включение режима
-        document.getElementById('attachTypeGraffiti').addEventListener('click', () => {
+        document.getElementById('attachTypeGraffiti').addEventListener('click', async () => {
             attachMenu.style.display = 'none';
             if (!activeChatId) return alert("Откройте чат!");
             
             isGraffitiActive = true;
             graffitiCanvas.style.display = 'block';
             graffitiToolbar.style.display = 'flex';
-            graffitiCanvas.style.pointerEvents = 'auto'; 
+            graffitiCanvas.style.pointerEvents = 'auto'; // Включаем клики по холсту
             
-            // Подгоняем размер холста под ВСЮ высоту сообщений
-            graffitiCanvas.width = messagesContainer.offsetWidth;
-            graffitiCanvas.height = Math.max(messagesContainer.scrollHeight, messagesContainer.offsetHeight);
+            // Подгоняем размер холста под ВСЮ высоту прокрутки (чтобы не было сплющивания)
+            graffitiCanvas.width = messagesContainer.clientWidth;
+            graffitiCanvas.height = Math.max(messagesContainer.scrollHeight, messagesContainer.clientHeight);
+            
+            // Очищаем холст
+            ctxGraf.clearRect(0, 0, graffitiCanvas.width, graffitiCanvas.height);
 
+            // Загружаем сохраненное граффити на холст, чтобы его можно было стирать
+            const grafBg = document.getElementById('graffiti-bg');
+            if (grafBg && grafBg.src) {
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.src = grafBg.src;
+                img.onload = () => {
+                    ctxGraf.drawImage(img, 0, 0, graffitiCanvas.width, graffitiCanvas.height);
+                };
+            }
+
+            // Запускаем таймер
             updatePaintTimer();
             paintTimerInterval = setInterval(updatePaintTimer, 1000);
         });
 
-        // Выключение режима
+        // Выключение режима (СОХРАНЯЕМ, а не очищаем)
         closeGraffitiBtn.addEventListener('click', () => {
             isGraffitiActive = false;
             graffitiToolbar.style.display = 'none';
-            graffitiCanvas.style.pointerEvents = 'none'; // Отключаем рисование, но холст остается
-            
-            // ОСТАНОВКА ТАЙМЕРА
+            graffitiCanvas.style.pointerEvents = 'none'; 
             clearInterval(paintTimerInterval);
-            // ВАЖНО: Мы НЕ очищаем холст, чтобы творчество осталось на экране!
-        });
-        // Позволяем прокручивать чат колесиком, даже если холст активен
-        graffitiCanvas.addEventListener('wheel', (e) => {
-            messagesContainer.scrollTop += e.deltaY;
-            e.preventDefault();
+            
+            // Стираем холст из памяти, чтобы он не перекрывал фон
+            // Само граффити теперь хранится в <img id="graffiti-bg">
+            ctxGraf.clearRect(0, 0, graffitiCanvas.width, graffitiCanvas.height);
         });
 
-        // Выбор цвета
+        // Отправка и сохранение граффити
+        document.getElementById('saveGraffitiBtn').addEventListener('click', () => {
+            if (!activeChatId) return;
+            
+            // Создаем временный холст чтобы сохранить прозрачный фон (без белого фона)
+            graffitiCanvas.toBlob(async (blob) => {
+                if (!blob) return;
+                
+                const fileName = `graffiti_${Date.now()}.png`;
+                const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                const filePath = `${safeChatId}/${fileName}`;
+                
+                // Загружаем картинку в Supabase
+                const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, blob);
+                
+                if (!error) {
+                    const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                    
+                    // Сохраняем ссылку в БД
+                    await supabaseClient.from('graffiti').insert({
+                        chat_id: activeChatId.toString(),
+                        image_url: data.publicUrl
+                    });
+                    
+                    // Применяем фон
+                    let grafBg = document.getElementById('graffiti-bg');
+                    if (!grafBg) {
+                        grafBg = document.createElement('img');
+                        grafBg.id = 'graffiti-bg';
+                        grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index: 0; object-fit: cover;';
+                        messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
+                    }
+                    grafBg.src = data.publicUrl;
+                    
+                    closeGraffitiBtn.click();
+                } else {
+                    alert("Ошибка сохранения граффити");
+                }
+            }, 'image/png');
+        });
+
+        // Настройки инструментов
         colorBtns.forEach(btn => {
             btn.addEventListener('click', () => {
                 colorBtns.forEach(b => b.classList.remove('active'));
-                customColorPicker.classList.remove('active');
                 btn.classList.add('active');
                 currentColor = btn.dataset.color;
             });
@@ -2627,7 +2671,6 @@
             currentColor = e.target.value;
         });
 
-        // Выбор инструмента
         toolSpray.addEventListener('click', () => {
             currentTool = 'spray';
             toolSpray.classList.add('active');
@@ -2640,7 +2683,13 @@
             toolSpray.classList.remove('active');
         });
 
-        // Рисование
+        // Прокрутка колесиком
+        graffitiCanvas.addEventListener('wheel', (e) => {
+            messagesContainer.scrollTop += e.deltaY;
+            e.preventDefault();
+        });
+
+        // Правильное вычисление координат (без искажений)
         function getMousePos(e) {
             const rect = graffitiCanvas.getBoundingClientRect();
             return {
@@ -2667,32 +2716,28 @@
             const pos = getMousePos(e);
             ctxGraf.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over';
             
-            // Получаем размер кисти (теперь от 1 до 30)
             const brushSize = parseInt(document.getElementById('brushSize').value);
 
             if (currentTool === 'spray') {
                 ctxGraf.fillStyle = currentColor;
-                // Чем меньше размер, тем меньше точек и радиус
                 const density = Math.max(2, Math.floor(brushSize * 1.5)); 
                 const radius = Math.max(2, brushSize);
                 
                 for (let i = 0; i < density; i++) {
                     const offsetX = (Math.random() - 0.5) * radius * 2;
                     const offsetY = (Math.random() - 0.5) * radius * 2;
-                    const size = Math.random() * 2 + 1; // Размер капель уменьшен
+                    const size = Math.random() * 2 + 1; 
                     
                     ctxGraf.beginPath();
                     ctxGraf.arc(pos.x + offsetX, pos.y + offsetY, size, 0, Math.PI * 2);
                     ctxGraf.fill();
                 }
 
-                paintAmount -= 0.1; // Расход краски
+                paintAmount -= 0.1; 
                 if (paintAmount < 0) paintAmount = 0;
                 localStorage.setItem('graffitiPaint', paintAmount);
                 paintLevelBar.style.width = `${paintAmount}%`;
-
             } else {
-                // Ластик (мочалка) тоже зависит от ползунка
                 const eraserRadius = Math.max(5, brushSize * 1.5); 
                 ctxGraf.beginPath();
                 ctxGraf.arc(pos.x, pos.y, eraserRadius, 0, Math.PI * 2);
@@ -2714,6 +2759,27 @@
             const timerEl = document.getElementById('paintTimer');
             if (timerEl) {
                 timerEl.textContent = `Пополнение через: ${hours}:${minutes}:${seconds}`;
+            }
+        }
+        // --- ОТОБРАЖЕНИЕ СОХРАНЕННОГО ГРАФФИТИ ---
+        async function loadChatGraffiti(chatId) {
+            let grafBg = document.getElementById('graffiti-bg');
+            if (grafBg) grafBg.remove();
+
+            if (!supabaseClient) return;
+
+            const { data } = await supabaseClient.from('graffiti')
+                .select('*').eq('chat_id', chatId.toString())
+                .order('created_at', { ascending: false }).limit(1);
+
+            if (data && data.length > 0) {
+                grafBg = document.createElement('img');
+                grafBg.id = 'graffiti-bg';
+                // Ставим картинку на фон чата
+                grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index: 0; object-fit: cover;';
+                grafBg.src = data[0].image_url;
+                // Вставляем её перед сообщениями, но после видео-фона
+                messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
             }
         }
         setupGlobalRealtime();
