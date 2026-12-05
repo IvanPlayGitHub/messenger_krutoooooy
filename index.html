@@ -1683,11 +1683,6 @@
             attachMenu.style.display = 'none';
         });
 
-        document.getElementById('attachTypeGraffiti').addEventListener('click', () => {
-            alert('Функция "Граффити" появится в следующем обновлении! 🎨');
-            attachMenu.style.display = 'none';
-        });
-
         // Закрываем меню при клике вне его
         document.addEventListener('click', (e) => {
             if (attachMenu && !e.target.closest('#attachMenu') && e.target !== uploadFileBtn) {
@@ -2645,7 +2640,8 @@
                     if (!grafBg) {
                         grafBg = document.createElement('img');
                         grafBg.id = 'graffiti-bg';
-                        grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index: 0; object-fit: cover;';
+                        // ИЗМЕНЕНИЕ ЗДЕСЬ:
+                        grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:auto; pointer-events:none; z-index: 10;';
                         messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
                     }
                     grafBg.src = data.publicUrl;
@@ -2775,10 +2771,9 @@
             if (data && data.length > 0) {
                 grafBg = document.createElement('img');
                 grafBg.id = 'graffiti-bg';
-                // Ставим картинку на фон чата
-                grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index: 0; object-fit: cover;';
+                // ИЗМЕНЕНИЕ ЗДЕСЬ:
+                grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:auto; pointer-events:none; z-index: 10;';
                 grafBg.src = data[0].image_url;
-                // Вставляем её перед сообщениями, но после видео-фона
                 messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
             }
         }
