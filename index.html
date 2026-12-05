@@ -2091,9 +2091,10 @@
 
         let videoNoteStream;
         let videoNoteRecorder;
-        let videoNoteChunks = [];
+        let videoNoteChunks = []; // Общий массив для всех кусков видео
+        let currentVideoMimeType = 'video/webm'; // Храним формат на всю сессию
         let selectedCameraId = null;
-        let currentFacingMode = 'user'; // 'user' (фронталка) или 'environment' (задняя)
+        let currentFacingMode = 'user';
         let videoNoteAction = 'none'; // 'upload', 'switch', 'cancel'
 
         // 1. Кнопка смены камеры
@@ -2101,7 +2102,7 @@
             switchCameraBtn.addEventListener('click', () => {
                 if (!videoNoteStream) return;
                 
-                videoNoteAction = 'switch'; // Ставим флаг, что мы переключаем камеру
+                videoNoteAction = 'switch'; // Флаг: переключаем камеру (НЕ отправляем)
 
                 if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
                     videoNoteRecorder.stop();
@@ -2114,7 +2115,7 @@
             });
         }
 
-        // 2. Старт записи
+        // 2. Старт записи (вызывается и при первом клике, и при смене камеры)
         async function startVideoNoteRecording() {
             if (!activeChatId) return;
             try {
@@ -2129,11 +2130,14 @@
                 videoNotePreview.style.clipPath = currentClipPath || 'circle(50%)';
                 videoNoteModal.style.display = 'flex';
 
-                let mimeType = 'video/webm';
-                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
+                // Определяем формат ОДИН раз за сессию, чтобы куски склеились корректно
+                if (videoNoteChunks.length === 0) {
+                    currentVideoMimeType = 'video/webm';
+                    if (!MediaRecorder.isTypeSupported(currentVideoMimeType)) currentVideoMimeType = 'video/mp4';
+                }
 
-                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType });
-                videoNoteChunks = [];
+                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType: currentVideoMimeType });
+                // ВАЖНО: Здесь мы НЕ очищаем videoNoteChunks, чтобы сохранить предыдущие кадры!
 
                 videoNoteRecorder.ondataavailable = e => {
                     if (e.data.size > 0) videoNoteChunks.push(e.data);
@@ -2142,22 +2146,24 @@
                 videoNoteRecorder.onstop = async () => {
                     if (videoNoteAction === 'switch') {
                         videoNoteAction = 'none';
-                        // Задержка, чтобы камера освободилась
+                        // Задержка, чтобы камера освободилась, и запускаем запись дальше
                         setTimeout(() => startVideoNoteRecording(), 600);
                         return;
                     }
                     if (videoNoteAction === 'cancel') {
                         videoNoteAction = 'none';
+                        videoNoteChunks = []; // Очищаем всё, так как отменили
                         return;
                     }
 
-                    // Если дошли сюда, значит это 'upload'
+                    // Если дошли сюда, значит это 'upload' (кнопка Остановить)
                     videoNoteStream.getTracks().forEach(t => t.stop());
                     videoNoteModal.style.display = 'none';
 
-                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
-                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: mimeType });
+                    // СКЛЕИВАЕМ ВСЕ КУСКИ В ОДИН БОЛЬШОЙ BLOB
+                    const videoBlob = new Blob(videoNoteChunks, { type: currentVideoMimeType });
+                    const ext = currentVideoMimeType.includes('mp4') ? 'mp4' : 'webm';
+                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: currentVideoMimeType });
 
                     recordVideoNoteBtn.textContent = '⏳';
                     recordVideoNoteBtn.disabled = true;
@@ -2178,11 +2184,15 @@
                             username: currentName, 
                             text: `[vnote${clipAttr}]${data.publicUrl}[/vnote]` 
                         });
+                    } else {
+                        alert("Ошибка загрузки видео: " + error.message);
                     }
+                    
                     recordVideoNoteBtn.textContent = '📹';
                     recordVideoNoteBtn.disabled = false;
                     currentClipPath = null; 
                     videoNoteAction = 'none';
+                    videoNoteChunks = []; // Очищаем после успешной отправки
                 };
                 videoNoteRecorder.start();
             } catch (err) {
@@ -2195,22 +2205,24 @@
         // 3. Кнопки Остановить и Отмена
         stopVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                videoNoteAction = 'upload'; // Говорим, что хотим отправить
+                videoNoteAction = 'upload'; // Отправляем все накопленные куски
                 videoNoteRecorder.stop();
             }
         });
 
         cancelVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                videoNoteAction = 'cancel'; // Говорим, что отменяем
+                videoNoteAction = 'cancel'; // Отменяем и стираем куски
                 videoNoteRecorder.stop();
             }
             if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
             videoNoteModal.style.display = 'none';
+            videoNoteChunks = []; // Сбрасываем буфер
         });
 
-        // 4. Обычный клик по кнопке записи
+        // 4. Старт новой сессии записи (первый клик)
         recordVideoNoteBtn.addEventListener('click', () => {
+            videoNoteChunks = []; // Очищаем буфер для новой записи
             currentFacingMode = 'user'; 
             startVideoNoteRecording();
         });
