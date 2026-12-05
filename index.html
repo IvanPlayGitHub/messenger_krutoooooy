@@ -445,6 +445,14 @@
             .input-area { padding: 10px 5px; gap: 5px; }
             .input-area button { padding: 0 10px; }
         }
+
+        /* Кнопка смены камеры скрыта на ПК по умолчанию */
+        #switchCameraBtn { display: none; }
+        
+        /* Показываем её только на экранах меньше 768px (телефоны) */
+        @media (max-width: 768px) {
+            #switchCameraBtn { display: block; }
+        }
     </style>
 </head>
 <body>
@@ -594,6 +602,8 @@
     <!-- Модальное окно записи кружка -->
     <div id="videoNoteModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 20000; justify-content: center; align-items: center; flex-direction: column;">
         <video id="videoNotePreview" autoplay playsinline muted style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white; transform: scaleX(-1);"></video>
+        <!-- Кнопка смены камеры (будет видна только на мобилках) -->
+        <button id="switchCameraBtn" style="margin-top: 15px; padding: 10px 20px; border-radius: 50px; border: 2px solid white; background: rgba(255,255,255,0.2); color: white; font-size: 16px; cursor: pointer;">🔄</button>
         <button id="stopVideoNoteBtn" style="margin-top: 20px; padding: 15px 30px; border-radius: 50px; border: 3px solid white; background: red; color: white; font-size: 18px; font-weight: bold; cursor: pointer;">Остановить и отправить</button>
         <button id="cancelVideoNoteBtn" style="margin-top: 10px; padding: 10px 20px; border-radius: 50px; border: none; background: transparent; color: white; font-size: 14px; cursor: pointer; text-decoration: underline;">Отмена</button>
     </div>
@@ -2075,32 +2085,36 @@
         const stopVideoNoteBtn = document.getElementById('stopVideoNoteBtn');
         const cancelVideoNoteBtn = document.getElementById('cancelVideoNoteBtn');
         const cameraContextMenu = document.getElementById('cameraContextMenu');
+        
+        // ВОТ ОНА - ТА САМАЯ ПЕРЕМЕННАЯ
+        const switchCameraBtn = document.getElementById('switchCameraBtn'); 
 
         let videoNoteStream;
         let videoNoteRecorder;
         let videoNoteChunks = [];
         let selectedCameraId = null;
+        let currentFacingMode = 'user'; // 'user' (фронталка) или 'environment' (задняя)
 
-        // 1. Выбор камеры по ПКМ
-        document.addEventListener('click', (e) => {
-            if (!e.target.closest('#cameraContextMenu') && e.target !== recordVideoNoteBtn) {
-                cameraContextMenu.style.display = 'none';
-            }
-        });
-
-        // 3. Стоп и отмена
-        stopVideoNoteBtn.addEventListener('click', () => {
-            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') videoNoteRecorder.stop();
-        });
-
-        cancelVideoNoteBtn.addEventListener('click', () => {
-            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                videoNoteRecorder.onstop = null; // Отменяем отправку
-                videoNoteRecorder.stop();
-            }
-            if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
-            videoNoteModal.style.display = 'none';
-        });
+        // --- СМЕНА КАМЕРЫ (для мобилок) ---
+        if (switchCameraBtn) {
+            switchCameraBtn.addEventListener('click', async () => {
+                if (!videoNoteStream) return;
+                
+                // Останавливаем текущую запись и поток
+                if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
+                    videoNoteRecorder.stop();
+                }
+                videoNoteStream.getTracks().forEach(t => t.stop());
+                
+                // Меняем камеру
+                currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+                // Переворачиваем превью, если включилась фронталка
+                videoNotePreview.style.transform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
+                
+                // Перезапускаем запись с новой камерой (isSwitching = true, чтобы не отправлять видео)
+                startVideoNoteRecording(true); 
+            });
+        }
         // --- РИСОВАНИЕ ФОРМЫ КРУЖКА ---
         const drawShapeModal = document.getElementById('drawShapeModal');
         const drawCanvas = document.getElementById('drawCanvas');
@@ -2170,6 +2184,7 @@
 
             cameraContextMenu.innerHTML = '';
             
+            // 1. Кнопка рисования формы (доступна везде)
             const drawBtn = document.createElement('button');
             drawBtn.innerHTML = "Произвольная форма 🖌";
             drawBtn.style.fontWeight = 'bold';
@@ -2177,39 +2192,45 @@
             drawBtn.onclick = () => {
                 cameraContextMenu.style.display = 'none';
                 clearCanvas();
-                drawShapeModal.classList.add('active'); // Открываем окно рисования
+                drawShapeModal.classList.add('active');
             };
             cameraContextMenu.appendChild(drawBtn);
 
-            const hr = document.createElement('hr');
-            hr.style.width = '100%';
-            hr.style.border = '1px solid #ccc';
-            cameraContextMenu.appendChild(hr);
+            // 2. Проверяем, ПК это или телефон
+            const isMobile = window.innerWidth <= 768;
 
-            // Выбор камеры
-            try {
-                await navigator.mediaDevices.getUserMedia({ video: true });
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoInputs = devices.filter(d => d.kind === 'videoinput');
+            if (!isMobile) {
+                // СПИСОК КАМЕР ДОБАВЛЯЕМ ТОЛЬКО НА ПК
+                const hr = document.createElement('hr');
+                hr.style.width = '100%';
+                hr.style.border = '1px solid #ccc';
+                cameraContextMenu.appendChild(hr);
 
-                videoInputs.forEach(device => {
-                    const btn = document.createElement('button');
-                    btn.textContent = device.label || `Камера ${device.deviceId.slice(0, 5)}`;
-                    if (device.deviceId === selectedCameraId) btn.style.background = '#d0e8ff';
-                    btn.onclick = () => {
-                        selectedCameraId = device.deviceId;
-                        cameraContextMenu.style.display = 'none';
-                    };
-                    cameraContextMenu.appendChild(btn);
-                });
+                try {
+                    await navigator.mediaDevices.getUserMedia({ video: true });
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const videoInputs = devices.filter(d => d.kind === 'videoinput');
 
-                cameraContextMenu.style.display = 'flex';
-                let x = e.clientX, y = e.clientY;
-                if (x + cameraContextMenu.offsetWidth > window.innerWidth) x -= cameraContextMenu.offsetWidth;
-                if (y + cameraContextMenu.offsetHeight > window.innerHeight) y -= cameraContextMenu.offsetHeight;
-                cameraContextMenu.style.left = `${x}px`;
-                cameraContextMenu.style.top = `${y}px`;
-            } catch (err) { console.warn("Нет доступа к камере"); }
+                    videoInputs.forEach(device => {
+                        const btn = document.createElement('button');
+                        btn.textContent = device.label || `Камера ${device.deviceId.slice(0, 5)}`;
+                        if (device.deviceId === selectedCameraId) btn.style.background = '#d0e8ff';
+                        btn.onclick = () => {
+                            selectedCameraId = device.deviceId;
+                            cameraContextMenu.style.display = 'none';
+                        };
+                        cameraContextMenu.appendChild(btn);
+                    });
+                } catch (err) { console.warn("Нет доступа к камере"); }
+            }
+
+            // Показ меню на экране
+            cameraContextMenu.style.display = 'flex';
+            let x = e.clientX, y = e.clientY;
+            if (x + cameraContextMenu.offsetWidth > window.innerWidth) x -= cameraContextMenu.offsetWidth;
+            if (y + cameraContextMenu.offsetHeight > window.innerHeight) y -= cameraContextMenu.offsetHeight;
+            cameraContextMenu.style.left = `${x}px`;
+            cameraContextMenu.style.top = `${y}px`;
         });
         // --- ЗАПИСЬ ВИДЕО ---
         async function startVideoNoteRecording() {
