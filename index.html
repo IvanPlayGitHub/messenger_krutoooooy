@@ -464,7 +464,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.2</div>
+    <div class="site-version">v0.1.3</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -586,6 +586,13 @@
     </div>
     <!-- Меню выбора камеры -->
     <div class="custom-context-menu" id="cameraContextMenu" style="z-index: 10002;"></div>
+
+    <!-- Меню для скрепки -->
+    <div class="custom-context-menu" id="attachMenu" style="z-index: 10002;">
+        <button id="attachTypeFile">📄 Файл</button>
+        <button id="attachTypeMedia">🖼 Медиа</button>
+        <button id="attachTypeGraffiti">🎨 Граффити</button>
+    </div>
 
     <!-- Модальное окно для рисования формы кружка -->
     <div id="drawShapeModal" class="modal-overlay" style="z-index: 25000;">
@@ -1570,27 +1577,78 @@
         const attachmentPreview = document.getElementById('attachmentPreview');
         const attachmentName = document.getElementById('attachmentName');
         const removeAttachmentBtn = document.getElementById('removeAttachmentBtn');
+        const attachMenu = document.getElementById('attachMenu');
         
-        let attachedFile = null; // Тут храним файл до отправки
+        let attachedFile = null; 
+        let forceFileMode = false; // Флаг: если true, любой файл отправится как обычный файл
 
-        // Выбор файла через кнопку
-        uploadFileBtn.addEventListener('click', () => fileInput.click());
+        // 1. Показываем меню при клике на скрепку
+        uploadFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rect = uploadFileBtn.getBoundingClientRect();
+            attachMenu.style.display = 'flex';
+            
+            // Позиционируем меню над скрепкой
+            attachMenu.style.bottom = `${window.innerHeight - rect.top + 5}px`;
+            attachMenu.style.left = `${rect.left}px`;
+            attachMenu.style.top = 'auto';
+        });
+
+        // 2. Обработчики кнопок меню
+        document.getElementById('attachTypeFile').addEventListener('click', () => {
+            forceFileMode = true;
+            fileInput.accept = "*/*";
+            fileInput.click();
+            attachMenu.style.display = 'none';
+        });
+
+        document.getElementById('attachTypeMedia').addEventListener('click', () => {
+            forceFileMode = false;
+            fileInput.accept = "image/*, video/*, audio/*";
+            fileInput.click();
+            attachMenu.style.display = 'none';
+        });
+
+        document.getElementById('attachTypeGraffiti').addEventListener('click', () => {
+            alert('Функция "Граффити" появится в следующем обновлении! 🎨');
+            attachMenu.style.display = 'none';
+        });
+
+        // Закрываем меню при клике вне его
+        document.addEventListener('click', (e) => {
+            if (attachMenu && !e.target.closest('#attachMenu') && e.target !== uploadFileBtn) {
+                attachMenu.style.display = 'none';
+            }
+        });
+
         fileInput.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
 
         // Drag and Drop (перетаскивание)
-        document.addEventListener('dragover', (e) => e.preventDefault()); // Отключаем открытие файла в браузере
+        document.addEventListener('dragover', (e) => e.preventDefault());
         messagesContainer.addEventListener('drop', (e) => {
             e.preventDefault();
             if (!activeChatId) return;
-            if (e.dataTransfer.files.length > 0) handleFileSelect(e.dataTransfer.files[0]);
+            if (e.dataTransfer.files.length > 0) {
+                forceFileMode = false; // При перетаскивании работаем как с медиа
+                handleFileSelect(e.dataTransfer.files[0]);
+            }
         });
 
         // Вставка из буфера обмена (Ctrl+V)
         document.addEventListener('paste', (e) => {
             if (!activeChatId || !e.clipboardData || !e.clipboardData.files.length) return;
             e.preventDefault();
+            forceFileMode = false; // При вставке работаем как с медиа
             handleFileSelect(e.clipboardData.files[0]);
         });
+
+        function handleFileSelect(file) {
+            if (!file) return;
+            attachedFile = file;
+            attachmentName.textContent = file.name;
+            attachmentPreview.style.display = 'flex';
+            messageInput.focus(); 
+        }
 
         // Функция обработки выбранного файла
         function handleFileSelect(file) {
@@ -1624,6 +1682,7 @@
             let fileMarkup = '';
 
             // 1. Обработка обычного файла (прикрепленного через скрепку)
+            // 1. Обработка обычного файла (прикрепленного через скрепку)
             if (attachedFile) {
                 const fileExt = attachedFile.name.split('.').pop().toLowerCase() || 'file';
                 const fileName = `${Date.now()}.${fileExt}`;
@@ -1635,7 +1694,10 @@
                 if (!uploadError) {
                     const { data: urlData } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
                     
-                    if (attachedFile.type.startsWith('image/')) {
+                    // ИЗМЕНЕНИЕ: Если выбран режим "Файл", отправляем как файл, даже если это картинка
+                    if (forceFileMode) {
+                        fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
+                    } else if (attachedFile.type.startsWith('image/')) {
                         fileMarkup = ` [img]${urlData.publicUrl}[/img]`;
                     } else if (attachedFile.type.startsWith('video/')) {
                         fileMarkup = ` [video name="${attachedFile.name}"]${urlData.publicUrl}[/video]`;
@@ -1645,6 +1707,7 @@
                         fileMarkup = ` [file name="${attachedFile.name}"]${urlData.publicUrl}[/file]`;
                     }
                 } else {
+                    // ... (обработка ошибки)
                     alert('Ошибка загрузки файла: ' + uploadError.message);
                     sendBtn.textContent = '>';
                     sendBtn.disabled = false;
@@ -1695,6 +1758,7 @@
             } else {
                 messageInput.value = ''; 
                 clearAttachment();
+                forceFileMode = false;
                 // Сбрасываем магические штуки
                 attachedMagicAudio = null;
                 magicWandBtn.style.boxShadow = "none";
