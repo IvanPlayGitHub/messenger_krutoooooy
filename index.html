@@ -538,7 +538,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #ccc; padding-bottom: 10px;">
                     <div style="display: flex; align-items: center; gap: 5px;">
                         <span style="font-size: 12px; font-weight: bold;">Размер:</span>
-                        <input type="range" id="brushSize" min="5" max="50" value="15" style="width: 80px;">
+                        <input type="range" id="brushSize" min="1" max="50" value="5" style="width: 80px;">
                     </div>
                     <button id="saveGraffitiBtn" style="padding: 6px 12px; border-radius: 8px; background: #d0e8ff; color: black; border: 2px solid black; font-weight: bold; cursor: pointer;">Отправить</button>
                 </div>
@@ -2599,10 +2599,17 @@
         // Выключение режима
         closeGraffitiBtn.addEventListener('click', () => {
             isGraffitiActive = false;
-            graffitiCanvas.style.display = 'none';
             graffitiToolbar.style.display = 'none';
-            // Очищаем холст при закрытии
-            ctxGraf.clearRect(0, 0, graffitiCanvas.width, graffitiCanvas.height);
+            graffitiCanvas.style.pointerEvents = 'none'; // Отключаем рисование, но холст остается
+            
+            // ОСТАНОВКА ТАЙМЕРА
+            clearInterval(paintTimerInterval);
+            // ВАЖНО: Мы НЕ очищаем холст, чтобы творчество осталось на экране!
+        });
+        // Позволяем прокручивать чат колесиком, даже если холст активен
+        graffitiCanvas.addEventListener('wheel', (e) => {
+            messagesContainer.scrollTop += e.deltaY;
+            e.preventDefault();
         });
 
         // Выбор цвета
@@ -2660,31 +2667,35 @@
             const pos = getMousePos(e);
             ctxGraf.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over';
             
-            const brushSize = parseInt(document.getElementById('brushSize').value); // Читаем размер
+            // Получаем размер кисти (теперь от 1 до 30)
+            const brushSize = parseInt(document.getElementById('brushSize').value);
 
             if (currentTool === 'spray') {
                 ctxGraf.fillStyle = currentColor;
-                const density = brushSize * 1.5;
-                const radius = brushSize;
+                // Чем меньше размер, тем меньше точек и радиус
+                const density = Math.max(2, Math.floor(brushSize * 1.5)); 
+                const radius = Math.max(2, brushSize);
                 
                 for (let i = 0; i < density; i++) {
                     const offsetX = (Math.random() - 0.5) * radius * 2;
                     const offsetY = (Math.random() - 0.5) * radius * 2;
-                    const size = Math.random() * 3 + 1;
+                    const size = Math.random() * 2 + 1; // Размер капель уменьшен
                     
                     ctxGraf.beginPath();
                     ctxGraf.arc(pos.x + offsetX, pos.y + offsetY, size, 0, Math.PI * 2);
                     ctxGraf.fill();
                 }
 
-                paintAmount -= 0.1;
+                paintAmount -= 0.1; // Расход краски
                 if (paintAmount < 0) paintAmount = 0;
                 localStorage.setItem('graffitiPaint', paintAmount);
                 paintLevelBar.style.width = `${paintAmount}%`;
 
             } else {
+                // Ластик (мочалка) тоже зависит от ползунка
+                const eraserRadius = Math.max(5, brushSize * 1.5); 
                 ctxGraf.beginPath();
-                ctxGraf.arc(pos.x, pos.y, brushSize, 0, Math.PI * 2); // Ластик тоже меняет размер
+                ctxGraf.arc(pos.x, pos.y, eraserRadius, 0, Math.PI * 2);
                 ctxGraf.fill();
             }
         }
@@ -2705,51 +2716,6 @@
                 timerEl.textContent = `Пополнение через: ${hours}:${minutes}:${seconds}`;
             }
         }
-
-        // --- СЕКРЕТНАЯ КОМБИНАЦИЯ ДЛЯ КРАСКИ ---
-        const secretKeys = new Set();
-
-        document.addEventListener('keydown', (e) => {
-            // Запоминаем код зажатой клавиши
-            secretKeys.add(e.code);
-            
-            // Проверяем, зажаты ли все нужные клавиши одновременно
-            const hasF3 = secretKeys.has('F3');
-            const hasF4 = secretKeys.has('F4');
-            const hasF5 = secretKeys.has('F5');
-            const hasShift = e.shiftKey || secretKeys.has('ShiftLeft') || secretKeys.has('ShiftRight');
-            const hasAlt = e.altKey || secretKeys.has('AltLeft') || secretKeys.has('AltRight');
-            const hasCtrl = e.ctrlKey || secretKeys.has('ControlLeft') || secretKeys.has('ControlRight');
-
-            if (hasF3 && hasF4 && hasF5 && hasShift && hasAlt && hasCtrl) {
-                e.preventDefault(); // Блокируем обновление страницы (F5)
-                
-                // Восстанавливаем краску
-                paintAmount = 100;
-                localStorage.setItem('graffitiPaint', 100);
-                
-                // Обновляем шкалу, если панель открыта
-                if (document.getElementById('paintLevel')) {
-                    document.getElementById('paintLevel').style.width = `100%`;
-                }
-                
-                // Оповещаем пользователя (можно убрать, если хочешь полную секретность)
-                const toast = document.createElement('div');
-                toast.textContent = "🪄 Секретная комбинация: Краска восстановлена!";
-                toast.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#00796b; color:white; padding:10px 20px; border-radius:10px; font-weight:bold; z-index:99999; border:3px solid black; box-shadow:0 4px 0 black;";
-                document.body.appendChild(toast);
-                setTimeout(() => toast.remove(), 3000);
-
-                // Очищаем набор, чтобы не спамило
-                secretKeys.clear();
-            }
-        });
-
-        document.addEventListener('keyup', (e) => {
-            // Удаляем клавишу, когда ее отпускают
-            secretKeys.delete(e.code);
-        });
-		
         setupGlobalRealtime();
     </script>
 </body>
