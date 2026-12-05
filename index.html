@@ -396,6 +396,55 @@
         body.dark-mode .message .video-note[style*="clip-path"] {
             filter: drop-shadow(0 0 2px white) drop-shadow(0 0 2px white) drop-shadow(0 0 2px white) !important;
         }
+        /* --- КНОПКИ ВВОДА --- */
+        /* На ПК меню отображается в строку */
+        .attachment-menu { display: flex; gap: 10px; }
+        .toggle-attach-btn { display: none; /* На ПК кнопка ^ скрыта */ }
+
+        /* Настройки для мобилок */
+        @media (max-width: 768px) {
+            .input-area { flex-wrap: nowrap !important; position: relative; }
+            
+            /* Само выезжающее меню */
+            .attachment-menu {
+                position: absolute;
+                bottom: 65px; /* Позиция над полем ввода */
+                right: 10px;
+                background: white;
+                border: 3px solid black;
+                border-radius: 15px;
+                padding: 10px;
+                display: flex;
+                flex-direction: column; /* Кнопки в столбик */
+                gap: 10px;
+                opacity: 0;
+                visibility: hidden;
+                transform: translateY(15px);
+                transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+                z-index: 100;
+                box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            }
+            
+            body.dark-mode .attachment-menu {
+                background: #1a1a1a;
+                border-color: white;
+                box-shadow: 0 5px 15px rgba(255,255,255,0.1);
+            }
+
+            /* Класс, который открывает меню */
+            .attachment-menu.show {
+                opacity: 1;
+                visibility: visible;
+                transform: translateY(0);
+            }
+
+            /* Показываем кнопку ^ на телефонах */
+            .toggle-attach-btn { display: block; }
+            
+            /* Убираем лишние отступы, чтобы поле ввода было шире */
+            .input-area { padding: 10px 5px; gap: 5px; }
+            .input-area button { padding: 0 10px; }
+        }
     </style>
 </head>
 <body>
@@ -407,7 +456,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.1</div>
+    <div class="site-version">v0.1.2</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -463,20 +512,20 @@
                 <span class="remove-attachment" id="removeAttachmentBtn">✕</span>
             </div>
 
-            <div class="input-area" id="inputArea" style="display: none; flex-wrap: wrap;">
+            <div class="input-area" id="inputArea" style="display: none;">
+                <!-- Скрытое меню с кнопками (на ПК показывается в строку, на телефоне - в попапе) -->
+                <div id="attachmentMenu" class="attachment-menu">
+                    <button id="recordVideoNoteBtn" title="Записать кружок (ПКМ - выбор камеры)">📹</button>
+                    <input type="file" id="fileInput" style="display: none;">
+                    <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
+                    <button id="magicWandBtn" title="Прикрепить звук к сообщению">🪄</button>
+                    <button id="recordAudioBtn" title="Записать голосовое (ПКМ - выбор микрофона)">🎤</button>
+                </div>
 
-		<button id="recordVideoNoteBtn" title="Записать кружок (ПКМ - выбор камеры)">📹</button>
-
-                <input type="file" id="fileInput" style="display: none;">
-
-                <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
-
-		<button id="magicWandBtn" title="Прикрепить звук к сообщению">🪄</button>
-
-		<button id="recordAudioBtn" title="Записать голосовое (ПКМ - выбор микрофона)">🎤</button>
-
+                <!-- Поле ввода и кнопки отправки -->
                 <input type="text" id="messageInput" placeholder="Написать сообщение..." autocomplete="off">
                 <button id="sendBtn">></button>
+                <button id="toggleAttachmentBtn" class="toggle-attach-btn" title="Дополнительно">^</button>
             </div>
         </main>
     </div>
@@ -2229,6 +2278,30 @@
         
         // Обычный клик по кнопке - запускает запись с текущей формой (или круг)
         recordVideoNoteBtn.addEventListener('click', startVideoNoteRecording);
+
+        // --- ЛОГИКА МОБИЛЬНОГО МЕНЮ ПРИКРЕПЛЕНИЙ ---
+        const toggleAttachmentBtn = document.getElementById('toggleAttachmentBtn');
+        const attachmentMenu = document.getElementById('attachmentMenu');
+
+        if (toggleAttachmentBtn) {
+            toggleAttachmentBtn.addEventListener('click', (e) => {
+                e.stopPropagation(); // Чтобы клик не закрывал меню сразу
+                attachmentMenu.classList.toggle('show');
+                // Меняем стрелочку вверх/вниз
+                toggleAttachmentBtn.textContent = attachmentMenu.classList.contains('show') ? 'v' : '^';
+            });
+        }
+
+        // Закрываем меню при клике в любое другое место
+        document.addEventListener('click', (e) => {
+            if (attachmentMenu && attachmentMenu.classList.contains('show') 
+                && !e.target.closest('#attachmentMenu') 
+                && e.target !== toggleAttachmentBtn) {
+                
+                attachmentMenu.classList.remove('show');
+                toggleAttachmentBtn.textContent = '^';
+            }
+        });
 
         setupGlobalRealtime();
     </script>
