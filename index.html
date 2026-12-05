@@ -1550,7 +1550,9 @@
                         updateTitle();
                     }
 
-                    if (!document.hasFocus() && !isMyMessage) {
+                    // ИСПРАВЛЕНИЕ: Звук и уведомление ТОЛЬКО если вкладка свернута (в фоне)
+                    // document.hidden === true, когда вкладка неактивна
+                    if (document.hidden && !isMyMessage) {
                         playNotificationSound();
                         const chatName = chats.find(c => c.id === msgChatId)?.name || msgChatId;
                         showSystemNotification(`Новое сообщение в "${chatName}"`, `${newMsg.username}: ${newMsg.text}`, msgChatId);
@@ -2092,14 +2094,14 @@
         let videoNoteChunks = [];
         let selectedCameraId = null;
         let currentFacingMode = 'user'; // 'user' (фронталка) или 'environment' (задняя)
-        let isSwitchingCamera = false; // ФЛАГ: чтобы не отправлять видео при смене камеры
+        let isCameraSwitching = false; // Флаг для предотвращения отправки при смене камеры
 
         // 1. Кнопка смены камеры
         if (switchCameraBtn) {
             switchCameraBtn.addEventListener('click', async () => {
                 if (!videoNoteStream) return;
                 
-                isSwitchingCamera = true; // Включаем флаг
+                isCameraSwitching = true; // Блокируем отправку видео
 
                 // Останавливаем текущую запись
                 if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
@@ -2110,11 +2112,16 @@
                 
                 // Меняем камеру
                 currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+                selectedCameraId = null; // Сбрасываем ID, чтобы на телефоне сработал facingMode
+                
+                // Переворачиваем превью для фронталки
                 videoNotePreview.style.transform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
-                selectedCameraId = null; // Сбрасываем выбор камеры ПК, чтобы работал facingMode
-
-                // Перезапускаем с новой камерой
-                await startVideoNoteRecording();
+                
+                // Задержка в 600мс, чтобы железо освободило камеру
+                setTimeout(async () => {
+                    await startVideoNoteRecording();
+                    isCameraSwitching = false; // Разблокируем после запуска
+                }, 600);
             });
         }
 
@@ -2122,7 +2129,7 @@
         async function startVideoNoteRecording() {
             if (!activeChatId) return;
             try {
-                // На ПК используем выбранную камеру, на мобилках - фронталку/заднюю
+                // Если это ПК и выбрана камера - используем её. Иначе - facingMode (фронталка/задняя).
                 let videoConstraints = { facingMode: currentFacingMode };
                 if (selectedCameraId && window.innerWidth > 768) {
                     videoConstraints = { deviceId: { exact: selectedCameraId } };
@@ -2146,13 +2153,10 @@
                 };
 
                 videoNoteRecorder.onstop = async () => {
-                    // Если мы просто меняли камеру - прерываем выполнение, ничего не отправляем
-                    if (isSwitchingCamera) {
-                        isSwitchingCamera = false; 
-                        return; 
-                    }
+                    // Если это была смена камеры - выходим, ничего не отправляем
+                    if (isCameraSwitching) return;
 
-                    // Если это была настоящая остановка - отправляем
+                    // Иначе - отправляем
                     videoNoteStream.getTracks().forEach(t => t.stop());
                     videoNoteModal.style.display = 'none';
 
@@ -2187,7 +2191,7 @@
                 videoNoteRecorder.start();
             } catch (err) {
                 console.error(err);
-                isSwitchingCamera = false; // Сбрасываем флаг в случае ошибки
+                isCameraSwitching = false;
                 alert("Не удалось включить камеру.");
             }
         }
@@ -2195,19 +2199,19 @@
         // 3. Кнопки Остановить и Отмена
         stopVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                isSwitchingCamera = false; // Разрешаем отправку
+                isCameraSwitching = false; // Разрешаем отправку
                 videoNoteRecorder.stop();
             }
         });
 
         cancelVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                isSwitchingCamera = true; // Запрещаем отправку
+                isCameraSwitching = true; // Запрещаем отправку
                 videoNoteRecorder.stop();
             }
             if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
             videoNoteModal.style.display = 'none';
-            isSwitchingCamera = false;
+            isCameraSwitching = false; // Сбрасываем флаг
         });
 
         // 4. Обычный клик по кнопке записи
