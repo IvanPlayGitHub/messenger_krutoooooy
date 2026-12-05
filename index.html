@@ -601,8 +601,12 @@
     </div>
     <!-- Модальное окно записи кружка -->
     <div id="videoNoteModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 20000; justify-content: center; align-items: center; flex-direction: column;">
-        <video id="videoNotePreview" autoplay playsinline muted style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white; transform: scaleX(-1);"></video>
-        <!-- Кнопка смены камеры (будет видна только на мобилках) -->
+        <!-- Скрытое видео, с которого мы берем кадры камеры -->
+        <video id="videoNoteSource" autoplay playsinline muted style="display:none;"></video>
+        
+        <!-- Canvas, который мы показываем и с которого пишем видео -->
+        <canvas id="videoNoteCanvas" width="400" height="400" style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white; transform: scaleX(-1);"></canvas>
+        
         <button id="switchCameraBtn" style="margin-top: 15px; padding: 10px 20px; border-radius: 50px; border: 2px solid white; background: rgba(255,255,255,0.2); color: white; font-size: 16px; cursor: pointer;">🔄</button>
         <button id="stopVideoNoteBtn" style="margin-top: 20px; padding: 15px 30px; border-radius: 50px; border: 3px solid white; background: red; color: white; font-size: 18px; font-weight: bold; cursor: pointer;">Остановить и отправить</button>
         <button id="cancelVideoNoteBtn" style="margin-top: 10px; padding: 10px 20px; border-radius: 50px; border: none; background: transparent; color: white; font-size: 14px; cursor: pointer; text-decoration: underline;">Отмена</button>
@@ -2080,90 +2084,118 @@
             currentZoom = Math.max(0.5, Math.min(5, currentZoom)); // От 0.5x до 5x
             fullscreenImg.style.transform = `scale(${currentZoom})`;
         });
-        // --- ЗАПИСЬ ВИДЕОКРУЖКОВ ---
+        // --- ЗАПИСЬ ВИДЕОКРУЖКОВ (ЧЕРЕЗ CANVAS) ---
         const recordVideoNoteBtn = document.getElementById('recordVideoNoteBtn');
         const videoNoteModal = document.getElementById('videoNoteModal');
-        const videoNotePreview = document.getElementById('videoNotePreview');
+        const videoNoteSource = document.getElementById('videoNoteSource');
+        const videoNoteCanvas = document.getElementById('videoNoteCanvas');
+        const ctxNote = videoNoteCanvas.getContext('2d');
         const stopVideoNoteBtn = document.getElementById('stopVideoNoteBtn');
         const cancelVideoNoteBtn = document.getElementById('cancelVideoNoteBtn');
-        const cameraContextMenu = document.getElementById('cameraContextMenu');
         const switchCameraBtn = document.getElementById('switchCameraBtn');
 
-        let videoNoteStream;
+        let videoStream;
+        let audioStream;
         let videoNoteRecorder;
-        let videoNoteChunks = []; // Общий массив для всех кусков видео
-        let currentVideoMimeType = 'video/webm'; // Храним формат на всю сессию
+        let videoNoteChunks = [];
         let selectedCameraId = null;
         let currentFacingMode = 'user';
-        let videoNoteAction = 'none'; // 'upload', 'switch', 'cancel'
+        let videoNoteAction = 'none';
+        let drawAnimationId;
 
-        // 1. Кнопка смены камеры
-        if (switchCameraBtn) {
-            switchCameraBtn.addEventListener('click', () => {
-                if (!videoNoteStream) return;
-                
-                videoNoteAction = 'switch'; // Флаг: переключаем камеру (НЕ отправляем)
-
-                if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                    videoNoteRecorder.stop();
+        // Функция отрисовки видео на холст
+        function drawVideoToCanvas() {
+            if (videoNoteSource.readyState >= 2) {
+                ctxNote.save();
+                // Если фронталка - отражаем картинку
+                if (currentFacingMode === 'user') {
+                    ctxNote.translate(videoNoteCanvas.width, 0);
+                    ctxNote.scale(-1, 1);
                 }
-                videoNoteStream.getTracks().forEach(t => t.stop());
+                ctxNote.drawImage(videoNoteSource, 0, 0, videoNoteCanvas.width, videoNoteCanvas.height);
+                ctxNote.restore();
+            }
+            drawAnimationId = requestAnimationFrame(drawVideoToCanvas);
+        }
+
+        // 1. Смена камеры (поток записи НЕ прерывается)
+        if (switchCameraBtn) {
+            switchCameraBtn.addEventListener('click', async () => {
+                if (!videoStream) return;
+                
+                // Останавливаем только видео-поток, аудио продолжает писаться
+                videoStream.getTracks().forEach(t => t.stop());
                 
                 currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
                 selectedCameraId = null;
-                videoNotePreview.style.transform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
+                
+                try {
+                    videoStream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { facingMode: currentFacingMode } 
+                    });
+                    videoNoteSource.srcObject = videoStream;
+                } catch (err) { console.error(err); }
             });
         }
 
-        // 2. Старт записи (вызывается и при первом клике, и при смене камеры)
+        // 2. Старт записи
         async function startVideoNoteRecording() {
             if (!activeChatId) return;
             try {
+                // Получаем видео с камеры
                 let videoConstraints = { facingMode: currentFacingMode };
                 if (selectedCameraId && window.innerWidth > 768) {
                     videoConstraints = { deviceId: { exact: selectedCameraId } };
                 }
-
-                const constraints = { video: videoConstraints, audio: true };
-                videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
-                videoNotePreview.srcObject = videoNoteStream;
-                videoNotePreview.style.clipPath = currentClipPath || 'circle(50%)';
+                
+                videoStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
+                // Получаем аудио с микрофона
+                audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                videoNoteSource.srcObject = videoStream;
+                videoNoteSource.play();
+                
+                videoNoteCanvas.style.clipPath = currentClipPath || 'circle(50%)';
                 videoNoteModal.style.display = 'flex';
 
-                // Определяем формат ОДИН раз за сессию, чтобы куски склеились корректно
-                if (videoNoteChunks.length === 0) {
-                    currentVideoMimeType = 'video/webm';
-                    if (!MediaRecorder.isTypeSupported(currentVideoMimeType)) currentVideoMimeType = 'video/mp4';
-                }
+                // Запускаем цикл отрисовки
+                cancelAnimationFrame(drawAnimationId);
+                drawVideoToCanvas();
 
-                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType: currentVideoMimeType });
-                // ВАЖНО: Здесь мы НЕ очищаем videoNoteChunks, чтобы сохранить предыдущие кадры!
+                // Берем видеопоток с нашего Canvas и склеиваем с аудио
+                const canvasStream = videoNoteCanvas.captureStream(30);
+                const audioTrack = audioStream.getAudioTracks()[0];
+                const combinedStream = new MediaStream([
+                    canvasStream.getVideoTracks()[0],
+                    audioTrack
+                ]);
+
+                let mimeType = 'video/webm';
+                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
+
+                videoNoteRecorder = new MediaRecorder(combinedStream, { mimeType });
+                videoNoteChunks = [];
 
                 videoNoteRecorder.ondataavailable = e => {
                     if (e.data.size > 0) videoNoteChunks.push(e.data);
                 };
 
                 videoNoteRecorder.onstop = async () => {
-                    if (videoNoteAction === 'switch') {
-                        videoNoteAction = 'none';
-                        // Задержка, чтобы камера освободилась, и запускаем запись дальше
-                        setTimeout(() => startVideoNoteRecording(), 600);
-                        return;
-                    }
                     if (videoNoteAction === 'cancel') {
                         videoNoteAction = 'none';
-                        videoNoteChunks = []; // Очищаем всё, так как отменили
+                        videoNoteChunks = [];
                         return;
                     }
 
-                    // Если дошли сюда, значит это 'upload' (кнопка Остановить)
-                    videoNoteStream.getTracks().forEach(t => t.stop());
+                    // Очистка ресурсов
+                    cancelAnimationFrame(drawAnimationId);
+                    if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+                    if (audioStream) audioStream.getTracks().forEach(t => t.stop());
                     videoNoteModal.style.display = 'none';
 
-                    // СКЛЕИВАЕМ ВСЕ КУСКИ В ОДИН БОЛЬШОЙ BLOB
-                    const videoBlob = new Blob(videoNoteChunks, { type: currentVideoMimeType });
-                    const ext = currentVideoMimeType.includes('mp4') ? 'mp4' : 'webm';
-                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: currentVideoMimeType });
+                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
+                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: mimeType });
 
                     recordVideoNoteBtn.textContent = '⏳';
                     recordVideoNoteBtn.disabled = true;
@@ -2185,48 +2217,48 @@
                             text: `[vnote${clipAttr}]${data.publicUrl}[/vnote]` 
                         });
                     } else {
-                        alert("Ошибка загрузки видео: " + error.message);
+                        alert("Ошибка загрузки: " + error.message);
                     }
                     
                     recordVideoNoteBtn.textContent = '📹';
                     recordVideoNoteBtn.disabled = false;
                     currentClipPath = null; 
                     videoNoteAction = 'none';
-                    videoNoteChunks = []; // Очищаем после успешной отправки
                 };
                 videoNoteRecorder.start();
             } catch (err) {
                 console.error(err);
                 videoNoteAction = 'none';
-                alert("Не удалось включить камеру.");
+                alert("Не удалось включить камеру или микрофон.");
             }
         }
 
         // 3. Кнопки Остановить и Отмена
         stopVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                videoNoteAction = 'upload'; // Отправляем все накопленные куски
+                videoNoteAction = 'upload';
                 videoNoteRecorder.stop();
             }
         });
 
         cancelVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                videoNoteAction = 'cancel'; // Отменяем и стираем куски
+                videoNoteAction = 'cancel';
                 videoNoteRecorder.stop();
             }
-            if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
+            cancelAnimationFrame(drawAnimationId);
+            if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+            if (audioStream) audioStream.getTracks().forEach(t => t.stop());
             videoNoteModal.style.display = 'none';
-            videoNoteChunks = []; // Сбрасываем буфер
+            videoNoteChunks = [];
         });
 
-        // 4. Старт новой сессии записи (первый клик)
+        // 4. Обычный клик по кнопке записи
         recordVideoNoteBtn.addEventListener('click', () => {
-            videoNoteChunks = []; // Очищаем буфер для новой записи
+            videoNoteChunks = [];
             currentFacingMode = 'user'; 
             startVideoNoteRecording();
         });
-
         // --- РИСОВАНИЕ ФОРМЫ КРУЖКА ---
         const drawShapeModal = document.getElementById('drawShapeModal');
         const drawCanvas = document.getElementById('drawCanvas');
