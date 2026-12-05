@@ -2779,30 +2779,39 @@
             }
         }
         // --- РЕЖИМ РАЗРАБОТЧИКА И СЕКРЕТНЫЕ КЛАВИШИ ---
-        const devModeTrigger = document.getElementById('devModeTrigger');
         const devModePanel = document.getElementById('devModePanel');
         const devModeToggle = document.getElementById('devModeToggle');
         let isDevModeActive = false;
         const devPassword = "Яразрабмнеможно123";
 
-        // Показ панели при наведении
-        devModeTrigger.addEventListener('mouseenter', () => devModePanel.style.display = 'block');
-        devModePanel.addEventListener('mouseleave', () => devModePanel.style.display = 'none');
+        // Показ панели по ПКМ на логотипе
+        logoContainer.addEventListener('contextmenu', (e) => {
+            e.preventDefault(); // Отменяем стандартное меню браузера
+            devModePanel.style.display = 'block';
+        });
 
-        // Включение/выключение режима
+        // Скрытие панели при клике в любое другое место
+        document.addEventListener('click', (e) => {
+            if (devModePanel.style.display === 'block' 
+                && !devModePanel.contains(e.target) 
+                && !logoContainer.contains(e.target)) {
+                devModePanel.style.display = 'none';
+            }
+        });
+
+        // Включение/выключение режима (остается без изменений)
         devModeToggle.addEventListener('change', (e) => {
             if (e.target.checked) {
                 const pass = prompt("Введите пароль разработчика:");
                 if (pass === devPassword) {
                     isDevModeActive = true;
-                    // Красивое уведомление
                     const toast = document.createElement('div');
                     toast.textContent = "🛠 Режим разработчика активирован!";
                     toast.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#0056b3; color:white; padding:10px 20px; border-radius:10px; font-weight:bold; z-index:99999; border:3px solid black; box-shadow:0 4px 0 black;";
                     document.body.appendChild(toast);
                     setTimeout(() => toast.remove(), 3000);
                 } else {
-                    alert("Неверный пароль!");
+                    alert("айяйяй, неправильный пароль, пупс!");
                     e.target.checked = false;
                 }
             } else {
@@ -2810,6 +2819,7 @@
             }
         });
 
+        // ... (дальше идет код с обработкой клавиши F3 и секретной комбинации, его менять НЕ НУЖНО) ...
         // Обработка клавиш (только если активен Режим разработчика)
         const secretKeys = new Set();
 
@@ -2864,9 +2874,8 @@
         });
         setupGlobalRealtime();
     </script>
-    <!-- Секретный уголок разработчика -->
-    <div id="devModeTrigger" style="position: fixed; bottom: 0; right: 0; width: 50px; height: 50px; z-index: 99998; cursor: default;"></div>
-    <div id="devModePanel" style="display: none; position: fixed; bottom: 50px; right: 20px; z-index: 99999; background: white; padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; box-shadow: 0 4px 0 black;">
+    <!-- Панель разработчика (появляется по ПКМ на логотипе) -->
+    <div id="devModePanel" style="display: none; position: fixed; bottom: 210px; right: 15px; z-index: 99999; background: white; padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; box-shadow: 0 4px 0 black;">
         <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
             <input type="checkbox" id="devModeToggle" style="width: 20px; height: 20px; cursor: pointer;">
             Режим разработчика
