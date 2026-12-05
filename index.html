@@ -605,7 +605,7 @@
         <video id="videoNoteSource" autoplay playsinline muted style="display:none;"></video>
         
         <!-- Canvas, который мы показываем и с которого пишем видео -->
-        <canvas id="videoNoteCanvas" width="400" height="400" style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white; transform: scaleX(-1);"></canvas>
+        <canvas id="videoNoteCanvas" width="400" height="400" style="width: 300px; height: 300px; border-radius: 50%; object-fit: cover; border: 4px solid white;"></canvas>
         
         <button id="switchCameraBtn" style="margin-top: 15px; padding: 10px 20px; border-radius: 50px; border: 2px solid white; background: rgba(255,255,255,0.2); color: white; font-size: 16px; cursor: pointer;">🔄</button>
         <button id="stopVideoNoteBtn" style="margin-top: 20px; padding: 15px 30px; border-radius: 50px; border: 3px solid white; background: red; color: white; font-size: 18px; font-weight: bold; cursor: pointer;">Остановить и отправить</button>
@@ -2105,14 +2105,25 @@
 
         // Функция отрисовки видео на холст
         function drawVideoToCanvas() {
-            if (videoNoteSource.readyState >= 2) {
+            if (videoNoteSource.readyState >= 2 && videoNoteSource.videoWidth > 0) {
+                const vw = videoNoteSource.videoWidth;
+                const vh = videoNoteSource.videoHeight;
+                
+                // Вычисляем размеры для квадратной обрезки по центру (без растягивания)
+                const size = Math.min(vw, vh);
+                const sx = (vw - size) / 2;
+                const sy = (vh - size) / 2;
+
                 ctxNote.save();
-                // Если фронталка - отражаем картинку
+                
+                // Зеркалим ТОЛЬКО фронтальную камеру
                 if (currentFacingMode === 'user') {
                     ctxNote.translate(videoNoteCanvas.width, 0);
                     ctxNote.scale(-1, 1);
                 }
-                ctxNote.drawImage(videoNoteSource, 0, 0, videoNoteCanvas.width, videoNoteCanvas.height);
+                
+                // Рисуем идеальный квадрат по центру
+                ctxNote.drawImage(videoNoteSource, sx, sy, size, size, 0, 0, videoNoteCanvas.width, videoNoteCanvas.height);
                 ctxNote.restore();
             }
             drawAnimationId = requestAnimationFrame(drawVideoToCanvas);
