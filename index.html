@@ -2705,6 +2705,51 @@
                 timerEl.textContent = `Пополнение через: ${hours}:${minutes}:${seconds}`;
             }
         }
+
+        // --- СЕКРЕТНАЯ КОМБИНАЦИЯ ДЛЯ КРАСКИ ---
+        const secretKeys = new Set();
+
+        document.addEventListener('keydown', (e) => {
+            // Запоминаем код зажатой клавиши
+            secretKeys.add(e.code);
+            
+            // Проверяем, зажаты ли все нужные клавиши одновременно
+            const hasF3 = secretKeys.has('F3');
+            const hasF4 = secretKeys.has('F4');
+            const hasF5 = secretKeys.has('F5');
+            const hasShift = e.shiftKey || secretKeys.has('ShiftLeft') || secretKeys.has('ShiftRight');
+            const hasAlt = e.altKey || secretKeys.has('AltLeft') || secretKeys.has('AltRight');
+            const hasCtrl = e.ctrlKey || secretKeys.has('ControlLeft') || secretKeys.has('ControlRight');
+
+            if (hasF3 && hasF4 && hasF5 && hasShift && hasAlt && hasCtrl) {
+                e.preventDefault(); // Блокируем обновление страницы (F5)
+                
+                // Восстанавливаем краску
+                paintAmount = 100;
+                localStorage.setItem('graffitiPaint', 100);
+                
+                // Обновляем шкалу, если панель открыта
+                if (document.getElementById('paintLevel')) {
+                    document.getElementById('paintLevel').style.width = `100%`;
+                }
+                
+                // Оповещаем пользователя (можно убрать, если хочешь полную секретность)
+                const toast = document.createElement('div');
+                toast.textContent = "🪄 Секретная комбинация: Краска восстановлена!";
+                toast.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#00796b; color:white; padding:10px 20px; border-radius:10px; font-weight:bold; z-index:99999; border:3px solid black; box-shadow:0 4px 0 black;";
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+
+                // Очищаем набор, чтобы не спамило
+                secretKeys.clear();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            // Удаляем клавишу, когда ее отпускают
+            secretKeys.delete(e.code);
+        });
+		
         setupGlobalRealtime();
     </script>
 </body>
