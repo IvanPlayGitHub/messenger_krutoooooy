@@ -407,7 +407,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.0</div>
+    <div class="site-version">v0.1.1</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -638,7 +638,7 @@
         let currentChannel = null;
         let currentParticipants = new Set(); 
         let contextChatId = null; 
-        const nameWords = ["бобик", "пупочек", "чебурек", "квантовый-огурец", "турбо-пельмень", "кринж-мастер"];
+        const nameWords = ["бобик", "пупочек", "чебурек", "квантовый-огурец", "турбо-пельмень", "кринж-мастер","барбос","минипиг","табаёшник","ибупрофен","тюбик","порось"];
 
         // DOM
         const sidebar = document.getElementById('sidebar');
@@ -1083,8 +1083,12 @@
             if (supabaseClient) { renderMessages(); }
         }
 
-        window.deleteChat = function(id) {
+        window.deleteChat = async function(id) {
             if (isGameActive) stopGame();
+            
+            // Стираем ВСЕ сообщения этого чата из базы (если нужно)
+            await supabaseClient.from('messages').delete().eq('chat_id', id.toString());
+
             chats = chats.filter(chat => chat.id !== id);
             delete unreadCounts[id];
             
@@ -1679,19 +1683,23 @@
             if (!e.target.closest('#messageContextMenu')) messageContextMenu.style.display = 'none';
         });
 
-        // Удаление
+        // Удаление сообщения
         document.getElementById('msgDeleteBtn').addEventListener('click', async () => {
             if (!window.currentMsgId) return;
             messageContextMenu.style.display = 'none';
             
             if (confirm('Удалить это сообщение?')) {
-                const { error } = await supabaseClient.from('messages').delete().eq('id', window.currentMsgId);
-                if (!error) {
-                    // Удаляем из DOM
+                // Добавляем .select() в конец, чтобы проверить, реально ли база удалила запись
+                const { data, error } = await supabaseClient.from('messages').delete().eq('id', window.currentMsgId).select();
+                
+                if (error) {
+                    alert("Ошибка удаления: " + error.message);
+                } else if (data && data.length === 0) {
+                    alert("База данных не разрешила удалить сообщение. Проверь RLS в Supabase!");
+                } else {
+                    // Удаляем из DOM, если база подтвердила удаление
                     const el = document.querySelector(`.message[data-id="${window.currentMsgId}"]`);
                     if (el) el.remove();
-                } else {
-                    alert("Ошибка удаления: " + error.message);
                 }
             }
         });
