@@ -462,7 +462,9 @@
         body.dark-mode #graffitiToolbar { background: #1a1a1a; border-color: white; }
         body.dark-mode .color-btn { border-color: white; }
         body.dark-mode #paintLevel { background: #88ddcc; }
-
+        /* Чтобы сообщения были поверх фона, но под граффити */
+        .messages-container { position: relative; z-index: 1; }
+        .message { position: relative; z-index: 2; }
     </style>
 </head>
 <body>
@@ -522,20 +524,28 @@
             <canvas id="graffitiCanvas" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; display: none; cursor: crosshair;"></canvas>
 
             <!-- Панель инструментов граффити -->
+            <!-- Панель инструментов граффити -->
             <div id="graffitiToolbar" style="display: none; position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%); background: white; border: 3px solid black; border-radius: 15px; padding: 10px; z-index: 20; flex-direction: column; gap: 10px; box-shadow: 0 10px 20px rgba(0,0,0,0.3); width: 90%; max-width: 400px;">
-                <!-- Кнопка закрытия -->
                 <button id="closeGraffitiBtn" style="position: absolute; top: -15px; right: -15px; width: 30px; height: 30px; border-radius: 50%; border: 3px solid black; background: red; color: white; font-weight: bold; cursor: pointer;">✕</button>
                 
-                <!-- Шкала краски -->
+                <!-- Шкала краски и таймер -->
                 <div style="width: 100%; height: 15px; background: #eee; border: 2px solid black; border-radius: 10px; overflow: hidden;">
                     <div id="paintLevel" style="height: 100%; width: 100%; background: #00796b; transition: width 0.1s;"></div>
+                </div>
+                <div id="paintTimer" style="text-align: center; font-size: 12px; font-weight: bold; color: #555; margin-top: -5px;">Пополнение через: 00:00:00</div>
+
+                <!-- Размер кисти и кнопка отправки -->
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 2px solid #ccc; padding-bottom: 10px;">
+                    <div style="display: flex; align-items: center; gap: 5px;">
+                        <span style="font-size: 12px; font-weight: bold;">Размер:</span>
+                        <input type="range" id="brushSize" min="5" max="50" value="15" style="width: 80px;">
+                    </div>
+                    <button id="saveGraffitiBtn" style="padding: 6px 12px; border-radius: 8px; background: #d0e8ff; color: black; border: 2px solid black; font-weight: bold; cursor: pointer;">Отправить</button>
                 </div>
 
                 <!-- Инструменты и палитра -->
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 5px;">
-                    <!-- Цвета -->
                     <div id="colorPalette" style="display: flex; gap: 4px; flex-wrap: wrap; justify-content: center;">
-                        <!-- Цвета радуги -->
                         <div class="color-btn" data-color="#FF0000" style="background: #FF0000;"></div>
                         <div class="color-btn" data-color="#FF7F00" style="background: #FF7F00;"></div>
                         <div class="color-btn" data-color="#FFFF00" style="background: #FFFF00;"></div>
@@ -543,15 +553,11 @@
                         <div class="color-btn" data-color="#0000FF" style="background: #0000FF;"></div>
                         <div class="color-btn" data-color="#4B0082" style="background: #4B0082;"></div>
                         <div class="color-btn" data-color="#8B00FF" style="background: #8B00FF;"></div>
-                        <!-- Дополнительные -->
                         <div class="color-btn" data-color="#FFFFFF" style="background: #FFFFFF;"></div>
                         <div class="color-btn" data-color="#000000" style="background: #000000;"></div>
                         <div class="color-btn" data-color="#FF69B4" style="background: #FF69B4;"></div>
-                        <!-- Пользовательский цвет -->
                         <input type="color" id="customColorPicker" value="#00ffff" style="width: 24px; height: 24px; padding: 0; border: 2px solid black; border-radius: 50%; cursor: pointer;">
                     </div>
-
-                    <!-- Инструменты -->
                     <div style="display: flex; gap: 5px;">
                         <button id="toolSpray" class="tool-btn active" style="width: 35px; height: 35px; border: 2px solid black; border-radius: 8px; background: #e0e0e0; cursor: pointer;">💨</button>
                         <button id="toolEraser" class="tool-btn" style="width: 35px; height: 35px; border: 2px solid black; border-radius: 8px; background: white; cursor: pointer;">🧽</button>
@@ -560,6 +566,8 @@
             </div>
             <div class="messages-container" id="messagesContainer" style="display: none;">
                 <img id="frokCharacter" src="frok.gif" alt="Frok">
+                <!-- Холст для граффити теперь здесь, чтобы скроллиться с сообщениями -->
+                <canvas id="graffitiCanvas" style="position: absolute; top: 0; left: 0; z-index: 10; pointer-events: none; display: none; cursor: crosshair;"></canvas>
             </div>
 
             <!-- Блок превью прикрепленного файла -->
@@ -1287,6 +1295,16 @@
             // Защита от XSS
             let safeText = msg.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
             
+            let graffitiUrl = null;
+            let graffitiHeight = null;
+            const graffitiMatch = safeText.match(/\[graffiti h="(.*?)"\](.*?)\[\/graffiti\]/);
+            if (graffitiMatch) {
+                graffitiHeight = graffitiMatch[1];
+                graffitiUrl = graffitiMatch[2];
+                safeText = safeText.replace(/\[graffiti.*?\].*?\[\/graffiti\]/g, '');
+                if (safeText.trim() === '') safeText = '🎨 *Нарисовал(а) граффити*';
+            }
+
             // Вытаскиваем магический звук
             let magicAudioUrl = null;
             const magicMatch = safeText.match(/\[msg-audio\](.*?)\[\/msg-audio\]/);
@@ -1365,6 +1383,13 @@
             });
 
             messagesContainer.appendChild(msgDiv);
+
+            if (graffitiUrl) {
+                const img = document.createElement('img');
+                img.src = graffitiUrl;
+                img.style.cssText = `position:absolute; top:0; left:0; width:100%; height:${graffitiHeight}px; pointer-events:none; z-index: 5; object-fit: cover;`;
+                messagesContainer.appendChild(img);
+            }
 
             // --- ВОСПРОИЗВЕДЕНИЕ МАГИЧЕСКОГО ЗВУКА ---
             if (magicAudioUrl) {
@@ -2533,6 +2558,7 @@
         let currentColor = '#FF0000';
         let paintAmount = 100;
         let lastPaintDate = localStorage.getItem('graffitiDate') || new Date().toDateString();
+        let paintTimerInterval;
 
         // Ежедневное восполнение краски
         function checkPaintRefill() {
@@ -2543,7 +2569,8 @@
                 localStorage.setItem('graffitiDate', today);
                 localStorage.setItem('graffitiPaint', paintAmount);
             } else {
-                paintAmount = parseFloat(localStorage.getItem('graffitiPaint')) || 100;
+      		  let savedPaint = localStorage.getItem('graffitiPaint');
+      		  paintAmount = savedPaint !== null ? parseFloat(savedPaint) : 100; // Теперь 0 не сбрасывается на 100
             }
             paintLevelBar.style.width = `${paintAmount}%`;
         }
@@ -2559,12 +2586,14 @@
             isGraffitiActive = true;
             graffitiCanvas.style.display = 'block';
             graffitiToolbar.style.display = 'flex';
-            graffitiCanvas.style.pointerEvents = 'auto'; // Включаем клики по холсту
+            graffitiCanvas.style.pointerEvents = 'auto'; 
             
-            // Подгоняем размер холста под окно чата
-            const chatArea = document.querySelector('.chat-area');
-            graffitiCanvas.width = chatArea.offsetWidth;
-            graffitiCanvas.height = chatArea.offsetHeight;
+            // Подгоняем размер холста под ВСЮ высоту сообщений
+            graffitiCanvas.width = messagesContainer.offsetWidth;
+            graffitiCanvas.height = Math.max(messagesContainer.scrollHeight, messagesContainer.offsetHeight);
+
+            updatePaintTimer();
+            paintTimerInterval = setInterval(updatePaintTimer, 1000);
         });
 
         // Выключение режима
@@ -2626,16 +2655,17 @@
         window.addEventListener('pointerup', () => { isDrawingGraf = false; });
 
         function drawGraffiti(e) {
-            if (paintAmount <= 0 && currentTool === 'spray') return; // Закончилась краска
+            if (paintAmount <= 0 && currentTool === 'spray') return;
 
             const pos = getMousePos(e);
             ctxGraf.globalCompositeOperation = currentTool === 'eraser' ? 'destination-out' : 'source-over';
             
+            const brushSize = parseInt(document.getElementById('brushSize').value); // Читаем размер
+
             if (currentTool === 'spray') {
-                // Эффект распыления (баллончик)
                 ctxGraf.fillStyle = currentColor;
-                const density = 15; // Количество капель
-                const radius = 15; // Радиус распыления
+                const density = brushSize * 1.5;
+                const radius = brushSize;
                 
                 for (let i = 0; i < density; i++) {
                     const offsetX = (Math.random() - 0.5) * radius * 2;
@@ -2647,17 +2677,32 @@
                     ctxGraf.fill();
                 }
 
-                // Тратим краску
-                paintAmount -= 0.15;
+                paintAmount -= 0.1;
                 if (paintAmount < 0) paintAmount = 0;
                 localStorage.setItem('graffitiPaint', paintAmount);
                 paintLevelBar.style.width = `${paintAmount}%`;
 
             } else {
-                // Ластик (мочалка)
                 ctxGraf.beginPath();
-                ctxGraf.arc(pos.x, pos.y, 20, 0, Math.PI * 2);
+                ctxGraf.arc(pos.x, pos.y, brushSize, 0, Math.PI * 2); // Ластик тоже меняет размер
                 ctxGraf.fill();
+            }
+        }
+        // Функция подсчета времени до полуночи
+        function updatePaintTimer() {
+            const now = new Date();
+            // Вычисляем время следующей полуночи
+            const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+            const diff = nextMidnight - now;
+
+            // Переводим миллисекунды в часы, минуты и секунды
+            const hours = Math.floor(diff / (1000 * 60 * 60)).toString().padStart(2, '0');
+            const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)).toString().padStart(2, '0');
+            const seconds = Math.floor((diff % (1000 * 60)) / 1000).toString().padStart(2, '0');
+
+            const timerEl = document.getElementById('paintTimer');
+            if (timerEl) {
+                timerEl.textContent = `Пополнение через: ${hours}:${minutes}:${seconds}`;
             }
         }
         setupGlobalRealtime();
