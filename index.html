@@ -465,6 +465,7 @@
         /* Чтобы сообщения были поверх фона, но под граффити */
         .messages-container { position: relative; z-index: 1; }
         .message { position: relative; z-index: 2; }
+        body.dark-mode #devModePanel { background: #1a1a1a; color: white; border-color: white; box-shadow: 0 4px 0 white; }
     </style>
 </head>
 <body>
@@ -2777,7 +2778,99 @@
                 messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
             }
         }
+        // --- РЕЖИМ РАЗРАБОТЧИКА И СЕКРЕТНЫЕ КЛАВИШИ ---
+        const devModeTrigger = document.getElementById('devModeTrigger');
+        const devModePanel = document.getElementById('devModePanel');
+        const devModeToggle = document.getElementById('devModeToggle');
+        let isDevModeActive = false;
+        const devPassword = "Яразрабмнеможно123";
+
+        // Показ панели при наведении
+        devModeTrigger.addEventListener('mouseenter', () => devModePanel.style.display = 'block');
+        devModePanel.addEventListener('mouseleave', () => devModePanel.style.display = 'none');
+
+        // Включение/выключение режима
+        devModeToggle.addEventListener('change', (e) => {
+            if (e.target.checked) {
+                const pass = prompt("Введите пароль разработчика:");
+                if (pass === devPassword) {
+                    isDevModeActive = true;
+                    // Красивое уведомление
+                    const toast = document.createElement('div');
+                    toast.textContent = "🛠 Режим разработчика активирован!";
+                    toast.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#0056b3; color:white; padding:10px 20px; border-radius:10px; font-weight:bold; z-index:99999; border:3px solid black; box-shadow:0 4px 0 black;";
+                    document.body.appendChild(toast);
+                    setTimeout(() => toast.remove(), 3000);
+                } else {
+                    alert("Неверный пароль!");
+                    e.target.checked = false;
+                }
+            } else {
+                isDevModeActive = false;
+            }
+        });
+
+        // Обработка клавиш (только если активен Режим разработчика)
+        const secretKeys = new Set();
+
+        document.addEventListener('keydown', (e) => {
+            if (!isDevModeActive) return; // Если режим выключен - игнорируем
+            
+            secretKeys.add(e.code);
+            
+            // 1. Клавиша F3 - установка количества краски
+            if (e.code === 'F3' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+                e.preventDefault(); // Блокируем стандартный поиск браузера
+                const newAmount = prompt("Введите количество краски (от 0 до 100):", paintAmount);
+                if (newAmount !== null && !isNaN(newAmount)) {
+                    paintAmount = Math.max(0, Math.min(100, parseFloat(newAmount)));
+                    localStorage.setItem('graffitiPaint', paintAmount);
+                    if (document.getElementById('paintLevel')) {
+                        document.getElementById('paintLevel').style.width = `${paintAmount}%`;
+                    }
+                    alert(`Краска установлена на ${paintAmount}%`);
+                }
+            }
+
+            // 2. Секретная комбинация F3+F4+F5+Shift+Alt+Ctrl
+            const hasF3 = secretKeys.has('F3');
+            const hasF4 = secretKeys.has('F4');
+            const hasF5 = secretKeys.has('F5');
+            const hasShift = e.shiftKey || secretKeys.has('ShiftLeft') || secretKeys.has('ShiftRight');
+            const hasAlt = e.altKey || secretKeys.has('AltLeft') || secretKeys.has('AltRight');
+            const hasCtrl = e.ctrlKey || secretKeys.has('ControlLeft') || secretKeys.has('ControlRight');
+
+            if (hasF3 && hasF4 && hasF5 && hasShift && hasAlt && hasCtrl) {
+                e.preventDefault(); 
+                
+                paintAmount = 100;
+                localStorage.setItem('graffitiPaint', 100);
+                if (document.getElementById('paintLevel')) {
+                    document.getElementById('paintLevel').style.width = `100%`;
+                }
+                
+                const toast = document.createElement('div');
+                toast.textContent = "🪄 Секретная комбинация: Краска восстановлена!";
+                toast.style.cssText = "position:fixed; top:20px; left:50%; transform:translateX(-50%); background:#00796b; color:white; padding:10px 20px; border-radius:10px; font-weight:bold; z-index:99999; border:3px solid black; box-shadow:0 4px 0 black;";
+                document.body.appendChild(toast);
+                setTimeout(() => toast.remove(), 3000);
+
+                secretKeys.clear();
+            }
+        });
+
+        document.addEventListener('keyup', (e) => {
+            secretKeys.delete(e.code);
+        });
         setupGlobalRealtime();
     </script>
+    <!-- Секретный уголок разработчика -->
+    <div id="devModeTrigger" style="position: fixed; bottom: 0; right: 0; width: 50px; height: 50px; z-index: 99998; cursor: default;"></div>
+    <div id="devModePanel" style="display: none; position: fixed; bottom: 50px; right: 20px; z-index: 99999; background: white; padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; box-shadow: 0 4px 0 black;">
+        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+            <input type="checkbox" id="devModeToggle" style="width: 20px; height: 20px; cursor: pointer;">
+            Режим разработчика
+        </label>
+    </div>
 </body>
 </html>
