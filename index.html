@@ -2785,10 +2785,12 @@
         const devPassword = "Яразрабмнеможно123";
 
         // Показ панели по ПКМ на логотипе
-        logoContainer.addEventListener('contextmenu', (e) => {
-            e.preventDefault(); // Отменяем стандартное меню браузера
-            devModePanel.style.display = 'block';
-        });
+        if (logoContainer) {
+            logoContainer.addEventListener('contextmenu', (e) => {
+                e.preventDefault(); // Отменяем стандартное меню браузера
+                devModePanel.style.display = 'block';
+            });
+        }
 
         // Скрытие панели при клике в любое другое место
         document.addEventListener('click', (e) => {
@@ -2798,6 +2800,8 @@
                 devModePanel.style.display = 'none';
             }
         });
+        
+        // ... (дальше твой обработчик devModeToggle и клавиш)
 
         // Включение/выключение режима (остается без изменений)
         devModeToggle.addEventListener('change', (e) => {
