@@ -684,6 +684,14 @@
         </div>
     </div>
 
+    <!-- Панель разработчика (появляется по ПКМ на логотипе) -->
+    <div id="devModePanel" style="display: none; position: fixed; bottom: 210px; right: 15px; z-index: 99999; background: white; padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; box-shadow: 0 4px 0 black;">
+        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
+            <input type="checkbox" id="devModeToggle" style="width: 20px; height: 20px; cursor: pointer;">
+            Режим разработчика
+        </label>
+    </div>
+	
     <script src="config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
@@ -2878,12 +2886,5 @@
         });
         setupGlobalRealtime();
     </script>
-    <!-- Панель разработчика (появляется по ПКМ на логотипе) -->
-    <div id="devModePanel" style="display: none; position: fixed; bottom: 210px; right: 15px; z-index: 99999; background: white; padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; box-shadow: 0 4px 0 black;">
-        <label style="cursor: pointer; display: flex; align-items: center; gap: 5px;">
-            <input type="checkbox" id="devModeToggle" style="width: 20px; height: 20px; cursor: pointer;">
-            Режим разработчика
-        </label>
-    </div>
 </body>
 </html>
