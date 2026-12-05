@@ -2085,36 +2085,136 @@
         const stopVideoNoteBtn = document.getElementById('stopVideoNoteBtn');
         const cancelVideoNoteBtn = document.getElementById('cancelVideoNoteBtn');
         const cameraContextMenu = document.getElementById('cameraContextMenu');
-        
-        // ВОТ ОНА - ТА САМАЯ ПЕРЕМЕННАЯ
-        const switchCameraBtn = document.getElementById('switchCameraBtn'); 
+        const switchCameraBtn = document.getElementById('switchCameraBtn');
 
         let videoNoteStream;
         let videoNoteRecorder;
         let videoNoteChunks = [];
         let selectedCameraId = null;
         let currentFacingMode = 'user'; // 'user' (фронталка) или 'environment' (задняя)
+        let isSwitchingCamera = false; // ФЛАГ: чтобы не отправлять видео при смене камеры
 
-        // --- СМЕНА КАМЕРЫ (для мобилок) ---
+        // 1. Кнопка смены камеры
         if (switchCameraBtn) {
             switchCameraBtn.addEventListener('click', async () => {
                 if (!videoNoteStream) return;
                 
-                // Останавливаем текущую запись и поток
+                isSwitchingCamera = true; // Включаем флаг
+
+                // Останавливаем текущую запись
                 if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
                     videoNoteRecorder.stop();
                 }
+                // Останавливаем поток
                 videoNoteStream.getTracks().forEach(t => t.stop());
                 
                 // Меняем камеру
                 currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
-                // Переворачиваем превью, если включилась фронталка
                 videoNotePreview.style.transform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
-                
-                // Перезапускаем запись с новой камерой (isSwitching = true, чтобы не отправлять видео)
-                startVideoNoteRecording(true); 
+                selectedCameraId = null; // Сбрасываем выбор камеры ПК, чтобы работал facingMode
+
+                // Перезапускаем с новой камерой
+                await startVideoNoteRecording();
             });
         }
+
+        // 2. Старт записи
+        async function startVideoNoteRecording() {
+            if (!activeChatId) return;
+            try {
+                // На ПК используем выбранную камеру, на мобилках - фронталку/заднюю
+                let videoConstraints = { facingMode: currentFacingMode };
+                if (selectedCameraId && window.innerWidth > 768) {
+                    videoConstraints = { deviceId: { exact: selectedCameraId } };
+                }
+
+                const constraints = { video: videoConstraints, audio: true };
+                videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
+                videoNotePreview.srcObject = videoNoteStream;
+                
+                videoNotePreview.style.clipPath = currentClipPath || 'circle(50%)';
+                videoNoteModal.style.display = 'flex';
+
+                let mimeType = 'video/webm';
+                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
+
+                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType });
+                videoNoteChunks = [];
+
+                videoNoteRecorder.ondataavailable = e => {
+                    if (e.data.size > 0) videoNoteChunks.push(e.data);
+                };
+
+                videoNoteRecorder.onstop = async () => {
+                    // Если мы просто меняли камеру - прерываем выполнение, ничего не отправляем
+                    if (isSwitchingCamera) {
+                        isSwitchingCamera = false; 
+                        return; 
+                    }
+
+                    // Если это была настоящая остановка - отправляем
+                    videoNoteStream.getTracks().forEach(t => t.stop());
+                    videoNoteModal.style.display = 'none';
+
+                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
+                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: mimeType });
+
+                    recordVideoNoteBtn.textContent = '⏳';
+                    recordVideoNoteBtn.disabled = true;
+
+                    const fileName = `${Date.now()}.${ext}`;
+                    const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
+                    const filePath = `${safeChatId}/${fileName}`;
+
+                    const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
+                    
+                    if (!error) {
+                        const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+                        let currentName = usernameInput.value.trim() || generateRandomUsername();
+                        
+                        const clipAttr = currentClipPath ? ` clip="${currentClipPath}"` : '';
+                        await supabaseClient.from('messages').insert({ 
+                            chat_id: activeChatId.toString(), 
+                            username: currentName, 
+                            text: `[vnote${clipAttr}]${data.publicUrl}[/vnote]` 
+                        });
+                    }
+                    recordVideoNoteBtn.textContent = '📹';
+                    recordVideoNoteBtn.disabled = false;
+                    currentClipPath = null; 
+                };
+                videoNoteRecorder.start();
+            } catch (err) {
+                console.error(err);
+                isSwitchingCamera = false; // Сбрасываем флаг в случае ошибки
+                alert("Не удалось включить камеру.");
+            }
+        }
+
+        // 3. Кнопки Остановить и Отмена
+        stopVideoNoteBtn.addEventListener('click', () => {
+            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
+                isSwitchingCamera = false; // Разрешаем отправку
+                videoNoteRecorder.stop();
+            }
+        });
+
+        cancelVideoNoteBtn.addEventListener('click', () => {
+            if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
+                isSwitchingCamera = true; // Запрещаем отправку
+                videoNoteRecorder.stop();
+            }
+            if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
+            videoNoteModal.style.display = 'none';
+            isSwitchingCamera = false;
+        });
+
+        // 4. Обычный клик по кнопке записи
+        recordVideoNoteBtn.addEventListener('click', () => {
+            currentFacingMode = 'user'; 
+            startVideoNoteRecording();
+        });
         // --- РИСОВАНИЕ ФОРМЫ КРУЖКА ---
         const drawShapeModal = document.getElementById('drawShapeModal');
         const drawCanvas = document.getElementById('drawCanvas');
