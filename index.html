@@ -2094,34 +2094,23 @@
         let videoNoteChunks = [];
         let selectedCameraId = null;
         let currentFacingMode = 'user'; // 'user' (фронталка) или 'environment' (задняя)
-        let isCameraSwitching = false; // Флаг для предотвращения отправки при смене камеры
+        let videoNoteAction = 'none'; // 'upload', 'switch', 'cancel'
 
         // 1. Кнопка смены камеры
         if (switchCameraBtn) {
-            switchCameraBtn.addEventListener('click', async () => {
+            switchCameraBtn.addEventListener('click', () => {
                 if (!videoNoteStream) return;
                 
-                isCameraSwitching = true; // Блокируем отправку видео
+                videoNoteAction = 'switch'; // Ставим флаг, что мы переключаем камеру
 
-                // Останавливаем текущую запись
                 if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
                     videoNoteRecorder.stop();
                 }
-                // Останавливаем поток
                 videoNoteStream.getTracks().forEach(t => t.stop());
                 
-                // Меняем камеру
                 currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
-                selectedCameraId = null; // Сбрасываем ID, чтобы на телефоне сработал facingMode
-                
-                // Переворачиваем превью для фронталки
+                selectedCameraId = null;
                 videoNotePreview.style.transform = currentFacingMode === 'user' ? 'scaleX(-1)' : 'scaleX(1)';
-                
-                // Задержка в 600мс, чтобы железо освободило камеру
-                setTimeout(async () => {
-                    await startVideoNoteRecording();
-                    isCameraSwitching = false; // Разблокируем после запуска
-                }, 600);
             });
         }
 
@@ -2129,7 +2118,6 @@
         async function startVideoNoteRecording() {
             if (!activeChatId) return;
             try {
-                // Если это ПК и выбрана камера - используем её. Иначе - facingMode (фронталка/задняя).
                 let videoConstraints = { facingMode: currentFacingMode };
                 if (selectedCameraId && window.innerWidth > 768) {
                     videoConstraints = { deviceId: { exact: selectedCameraId } };
@@ -2138,7 +2126,6 @@
                 const constraints = { video: videoConstraints, audio: true };
                 videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
                 videoNotePreview.srcObject = videoNoteStream;
-                
                 videoNotePreview.style.clipPath = currentClipPath || 'circle(50%)';
                 videoNoteModal.style.display = 'flex';
 
@@ -2153,10 +2140,18 @@
                 };
 
                 videoNoteRecorder.onstop = async () => {
-                    // Если это была смена камеры - выходим, ничего не отправляем
-                    if (isCameraSwitching) return;
+                    if (videoNoteAction === 'switch') {
+                        videoNoteAction = 'none';
+                        // Задержка, чтобы камера освободилась
+                        setTimeout(() => startVideoNoteRecording(), 600);
+                        return;
+                    }
+                    if (videoNoteAction === 'cancel') {
+                        videoNoteAction = 'none';
+                        return;
+                    }
 
-                    // Иначе - отправляем
+                    // Если дошли сюда, значит это 'upload'
                     videoNoteStream.getTracks().forEach(t => t.stop());
                     videoNoteModal.style.display = 'none';
 
@@ -2187,11 +2182,12 @@
                     recordVideoNoteBtn.textContent = '📹';
                     recordVideoNoteBtn.disabled = false;
                     currentClipPath = null; 
+                    videoNoteAction = 'none';
                 };
                 videoNoteRecorder.start();
             } catch (err) {
                 console.error(err);
-                isCameraSwitching = false;
+                videoNoteAction = 'none';
                 alert("Не удалось включить камеру.");
             }
         }
@@ -2199,19 +2195,18 @@
         // 3. Кнопки Остановить и Отмена
         stopVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                isCameraSwitching = false; // Разрешаем отправку
+                videoNoteAction = 'upload'; // Говорим, что хотим отправить
                 videoNoteRecorder.stop();
             }
         });
 
         cancelVideoNoteBtn.addEventListener('click', () => {
             if (videoNoteRecorder && videoNoteRecorder.state === 'recording') {
-                isCameraSwitching = true; // Запрещаем отправку
+                videoNoteAction = 'cancel'; // Говорим, что отменяем
                 videoNoteRecorder.stop();
             }
             if (videoNoteStream) videoNoteStream.getTracks().forEach(t => t.stop());
             videoNoteModal.style.display = 'none';
-            isCameraSwitching = false; // Сбрасываем флаг
         });
 
         // 4. Обычный клик по кнопке записи
@@ -2219,6 +2214,7 @@
             currentFacingMode = 'user'; 
             startVideoNoteRecording();
         });
+
         // --- РИСОВАНИЕ ФОРМЫ КРУЖКА ---
         const drawShapeModal = document.getElementById('drawShapeModal');
         const drawCanvas = document.getElementById('drawCanvas');
@@ -2265,8 +2261,6 @@
                 ctxDraw.closePath();
                 ctxDraw.fillStyle = 'rgba(0, 150, 0, 0.3)';
                 ctxDraw.fill();
-                
-                // Переводим в проценты для clip-path
                 currentClipPath = `polygon(${drawPoints.map(p => `${(p.x / 250) * 100}% ${(p.y / 250) * 100}%`).join(', ')})`;
             } else {
                 alert("Форма не замкнута! Соедини конец линии с началом.");
@@ -2281,6 +2275,7 @@
             }
             drawShapeModal.classList.remove('active');
         });
+
         // --- ИНТЕГРАЦИЯ В МЕНЮ ПКМ ---
         recordVideoNoteBtn.addEventListener('contextmenu', async (e) => {
             e.preventDefault();
@@ -2288,7 +2283,6 @@
 
             cameraContextMenu.innerHTML = '';
             
-            // 1. Кнопка рисования формы (доступна везде)
             const drawBtn = document.createElement('button');
             drawBtn.innerHTML = "Произвольная форма 🖌";
             drawBtn.style.fontWeight = 'bold';
@@ -2300,11 +2294,9 @@
             };
             cameraContextMenu.appendChild(drawBtn);
 
-            // 2. Проверяем, ПК это или телефон
             const isMobile = window.innerWidth <= 768;
 
             if (!isMobile) {
-                // СПИСОК КАМЕР ДОБАВЛЯЕМ ТОЛЬКО НА ПК
                 const hr = document.createElement('hr');
                 hr.style.width = '100%';
                 hr.style.border = '1px solid #ccc';
@@ -2328,7 +2320,6 @@
                 } catch (err) { console.warn("Нет доступа к камере"); }
             }
 
-            // Показ меню на экране
             cameraContextMenu.style.display = 'flex';
             let x = e.clientX, y = e.clientY;
             if (x + cameraContextMenu.offsetWidth > window.innerWidth) x -= cameraContextMenu.offsetWidth;
@@ -2336,88 +2327,19 @@
             cameraContextMenu.style.left = `${x}px`;
             cameraContextMenu.style.top = `${y}px`;
         });
-        // --- ЗАПИСЬ ВИДЕО ---
-        async function startVideoNoteRecording() {
-            if (!activeChatId) return;
-            try {
-                const constraints = { 
-                    video: selectedCameraId ? { deviceId: { exact: selectedCameraId } } : true,
-                    audio: true 
-                };
-                videoNoteStream = await navigator.mediaDevices.getUserMedia(constraints);
-                videoNotePreview.srcObject = videoNoteStream;
-                
-                // Применяем форму, если она нарисована
-                videoNotePreview.style.clipPath = currentClipPath || 'circle(50%)';
-                videoNoteModal.style.display = 'flex';
-
-                let mimeType = 'video/webm';
-                if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/mp4';
-
-                videoNoteRecorder = new MediaRecorder(videoNoteStream, { mimeType });
-                videoNoteChunks = [];
-
-                videoNoteRecorder.ondataavailable = e => {
-                    if (e.data.size > 0) videoNoteChunks.push(e.data);
-                };
-
-                videoNoteRecorder.onstop = async () => {
-                    videoNoteStream.getTracks().forEach(t => t.stop());
-                    videoNoteModal.style.display = 'none';
-
-                    const videoBlob = new Blob(videoNoteChunks, { type: mimeType });
-                    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-                    const file = new File([videoBlob], `vnote_${Date.now()}.${ext}`, { type: mimeType });
-
-                    recordVideoNoteBtn.textContent = '⏳';
-                    recordVideoNoteBtn.disabled = true;
-
-                    const fileName = `${Date.now()}.${ext}`;
-                    const safeChatId = activeChatId.replace(/[^a-zA-Z0-9_-]/g, '_'); 
-                    const filePath = `${safeChatId}/${fileName}`;
-
-                    const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
-                    
-                    if (!error) {
-                        const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
-                        let currentName = usernameInput.value.trim() || generateRandomUsername();
-                        
-                        // Сохраняем ссылку и форму (если есть)
-                        const clipAttr = currentClipPath ? ` clip="${currentClipPath}"` : '';
-                        await supabaseClient.from('messages').insert({ 
-                            chat_id: activeChatId.toString(), 
-                            username: currentName, 
-                            text: `[vnote${clipAttr}]${data.publicUrl}[/vnote]` 
-                        });
-                    }
-                    recordVideoNoteBtn.textContent = '📹';
-                    recordVideoNoteBtn.disabled = false;
-                    currentClipPath = null; // Сбрасываем форму
-                };
-                videoNoteRecorder.start();
-            } catch (err) {
-                console.error(err);
-                alert("Не удалось включить камеру.");
-            }
-        }
         
-        // Обычный клик по кнопке - запускает запись с текущей формой (или круг)
-        recordVideoNoteBtn.addEventListener('click', startVideoNoteRecording);
-
         // --- ЛОГИКА МОБИЛЬНОГО МЕНЮ ПРИКРЕПЛЕНИЙ ---
         const toggleAttachmentBtn = document.getElementById('toggleAttachmentBtn');
         const attachmentMenu = document.getElementById('attachmentMenu');
 
         if (toggleAttachmentBtn) {
             toggleAttachmentBtn.addEventListener('click', (e) => {
-                e.stopPropagation(); // Чтобы клик не закрывал меню сразу
+                e.stopPropagation();
                 attachmentMenu.classList.toggle('show');
-                // Меняем стрелочку вверх/вниз
                 toggleAttachmentBtn.textContent = attachmentMenu.classList.contains('show') ? 'v' : '^';
             });
         }
 
-        // Закрываем меню при клике в любое другое место
         document.addEventListener('click', (e) => {
             if (attachmentMenu && attachmentMenu.classList.contains('show') 
                 && !e.target.closest('#attachmentMenu') 
