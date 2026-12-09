@@ -466,6 +466,73 @@
         .messages-container { position: relative; z-index: 1; }
         .message { position: relative; z-index: 2; }
         body.dark-mode #devModePanel { background: #1a1a1a; color: white; border-color: white; box-shadow: 0 4px 0 white; }
+        /* --- РЕДАКТОР ЭФФЕКТОВ (Advanced) --- */
+        .effect-creator-container {
+            background: white; border: 3px solid black; border-radius: 15px;
+            width: 95%; max-width: 1000px; height: 90vh;
+            display: flex; flex-direction: column; overflow: hidden;
+            transform: scale(0.8); transition: transform 0.3s var(--ease-bounce);
+        }
+        .modal-overlay.active .effect-creator-container { transform: scale(1); }
+        body.dark-mode .effect-creator-container { background: #1a1a1a; border-color: white; }
+
+        .effect-controls {
+            display: flex; align-items: center; padding: 10px; border-bottom: 3px solid black; gap: 10px;
+        }
+        body.dark-mode .effect-controls { border-color: white; }
+
+        .effect-top-section { flex: 1; display: flex; border-bottom: 3px solid black; min-height: 0; }
+        body.dark-mode .effect-top-section { border-color: white; }
+
+        .effect-preview-area {
+            flex: 1; position: relative; background: #f4f4f4; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+        body.dark-mode .effect-preview-area { background: #2a2a2a; }
+
+        /* Картинка на холсте */
+        .effect-canvas-img {
+            position: absolute; cursor: grab; user-select: none;
+            transform-origin: center center;
+            /* Рамка появляется только при выделении */
+            border: 2px dashed transparent; 
+        }
+        .effect-canvas-img.selected {
+            border-color: #00796b; background: rgba(0, 121, 107, 0.1);
+        }
+        .effect-canvas-img:active { cursor: grabbing; }
+
+        .effect-sidebar {
+            width: 150px; border-left: 3px solid black; padding: 10px;
+            display: flex; flex-direction: column; gap: 10px; background: #fdfdfd;
+        }
+        body.dark-mode .effect-sidebar { border-color: white; background: #1a1a1a; }
+
+        .effect-images-list {
+            flex: 1; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start;
+        }
+        .effect-image-thumb {
+            width: 60px; height: 60px; border: 2px solid black; border-radius: 8px;
+            cursor: grab; object-fit: contain; background: white;
+        }
+        .effect-image-thumb:active { cursor: grabbing; }
+        body.dark-mode .effect-image-thumb { border-color: white; background: #333; }
+
+        .effect-timeline-container {
+            height: 150px; display: flex; flex-direction: column; background: white;
+        }
+        body.dark-mode .effect-timeline-container { background: #1a1a1a; }
+
+        .effect-timeline-track {
+            flex: 1; position: relative; border-bottom: 2px solid #ccc; margin: 10px; 
+            border: 2px dashed #999; border-radius: 10px; overflow-x: hidden;
+        }
+        
+        .timeline-playhead {
+            position: absolute; top: 0; bottom: 0; left: 0; width: 4px;
+            background: red; cursor: ew-resize; z-index: 100;
+            box-shadow: 0 0 5px rgba(255,0,0,0.5);
+        }
     </style>
 </head>
 <body>
@@ -477,7 +544,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.4</div>
+    <div class="site-version">v0.1.5</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -630,6 +697,7 @@
             <div class="modal-actions">
                 <button id="magicCancelBtn">Отмена</button>
                 <button id="magicDoneBtn" style="background:#d0e8ff;" disabled>Готово</button>
+                <button id="openEffectCreatorBtn" style="margin-top: 10px; padding: 10px; background: #e0e0e0; border: 3px solid black; border-radius: 10px; font-weight: bold; cursor: pointer;">🎨 Создать эффект</button>
             </div>
         </div>
     </div>
@@ -692,6 +760,48 @@
         </label>
     </div>
 	
+    <!-- Окно создания эффекта -->
+    <div id="effectCreatorModal" class="modal-overlay" style="z-index: 26000;">
+        <div class="effect-creator-container">
+            
+            <!-- Панель управления (сверху) -->
+            <div class="effect-controls">
+                <button id="playEffectBtn" style="padding: 5px 15px; border: 2px solid black; border-radius: 8px; font-weight: bold; background: #d0e8ff; cursor: pointer;">▶ Воспроизвести</button>
+                <button id="addKeyframeBtn" style="padding: 5px 15px; border: 2px solid black; border-radius: 8px; font-weight: bold; background: #ffcccc; cursor: pointer;">💎 Добавить ключ</button>
+                <div style="font-weight: bold; margin-left: auto;">Время: <span id="effectTimeDisplay">0.0</span>s</div>
+                <button id="closeEffectCreatorBtn" style="padding: 5px 15px; border: 2px solid black; border-radius: 8px; background: red; color: white; font-weight: bold; cursor: pointer; margin-left: 10px;">✕ Закрыть</button>
+            </div>
+
+            <!-- Верхняя часть: Превью и Картинки -->
+            <div class="effect-top-section">
+                <div class="effect-preview-area" id="effectPreview">
+                    <!-- Сюда падают картинки -->
+                </div>
+                <div class="effect-sidebar">
+                    <div class="effect-images-list" id="effectImagesList">
+                        <!-- Заготовки -->
+                    </div>
+                    <input type="file" id="effectImageUpload" accept="image/*" style="display: none;">
+                    <button id="uploadEffectImageBtn" style="padding: 10px; border: 3px solid black; border-radius: 10px; font-weight: bold; background: #d0e8ff; cursor: pointer; margin-top: 10px;">+ Своя</button>
+                </div>
+            </div>
+            
+            <!-- Нижняя часть: Таймлайн -->
+            <div class="effect-timeline-container">
+                <div class="effect-timeline-track" id="effectTimelineTrack" ondragover="event.preventDefault()">
+                    <div class="timeline-playhead" id="timelinePlayhead"></div>
+                </div>
+                <!-- Свойства выбранного объекта -->
+                <div id="effectProperties" style="display: none; padding: 10px; border-top: 2px solid #ccc; background: white; font-size: 14px;">
+                    <strong>Выбрано:</strong> <span id="selectedObjName">Картинка</span> | 
+                    X: <span id="propX">0</span> | Y: <span id="propY">0</span> | Масштаб: <span id="propScale">1</span> | Поворот: <span id="propRotate">0</span>°
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="config.js"></script>
+
     <script src="config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
@@ -2884,6 +2994,292 @@
         document.addEventListener('keyup', (e) => {
             secretKeys.delete(e.code);
         });
+
+        // --- ЛОГИКА РЕДАКТОРА ЭФФЕКТОВ (ADVANCED) ---
+        const effectCreatorModal = document.getElementById('effectCreatorModal');
+        const openEffectCreatorBtn = document.getElementById('openEffectCreatorBtn');
+        const closeEffectCreatorBtn = document.getElementById('closeEffectCreatorBtn');
+        const effectImagesList = document.getElementById('effectImagesList');
+        const effectImageUpload = document.getElementById('effectImageUpload');
+        const uploadEffectImageBtn = document.getElementById('uploadEffectImageBtn');
+        const effectPreview = document.getElementById('effectPreview');
+        const effectTimelineTrack = document.getElementById('effectTimelineTrack');
+        const timelinePlayhead = document.getElementById('timelinePlayhead');
+        
+        const playEffectBtn = document.getElementById('playEffectBtn');
+        const addKeyframeBtn = document.getElementById('addKeyframeBtn');
+        const effectTimeDisplay = document.getElementById('effectTimeDisplay');
+        const effectProperties = document.getElementById('effectProperties');
+
+        // Состояние редактора
+        let effectObjects = []; // Все объекты на сцене
+        let selectedObjId = null;
+        let currentTime = 0; 
+        const MAX_TIME = 5; // Максимум 5 секунд
+
+        const defaultEffectImages = [
+            'effect_images/star.png',
+            'effect_images/heart.png',
+            'effect_images/sparkle.png'
+        ];
+
+        // Открытие/Закрытие
+        openEffectCreatorBtn.addEventListener('click', () => {
+            magicAudioModal.classList.remove('active');
+            effectCreatorModal.classList.add('active');
+            loadEffectImages();
+            updateTimelineUI();
+        });
+
+        closeEffectCreatorBtn.addEventListener('click', () => {
+            effectCreatorModal.classList.remove('active');
+            magicAudioModal.classList.add('active');
+        });
+
+        // --- ЗАГРУЗКА КАРТИНОК ---
+        function loadEffectImages() {
+            effectImagesList.innerHTML = '';
+            defaultEffectImages.forEach(src => createThumb(src));
+        }
+
+        function createThumb(src) {
+            const img = document.createElement('img');
+            img.src = src;
+            img.className = 'effect-image-thumb';
+            img.draggable = true; // Разрешаем перетаскивание
+            
+            // При начале перетаскивания передаем ссылку на картинку
+            img.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', src);
+            });
+            
+            // Фоллбек для отсутствующих картинок
+            img.onerror = () => { img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="%23ddd"/></svg>'; };
+            
+            effectImagesList.appendChild(img);
+        }
+
+        // Своя картинка
+        uploadEffectImageBtn.addEventListener('click', () => effectImageUpload.click());
+        effectImageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => createThumb(event.target.result);
+            reader.readAsDataURL(file);
+        });
+
+        // --- DRAG AND DROP НА ТАЙМЛАЙН ---
+        effectTimelineTrack.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const src = e.dataTransfer.getData('text/plain');
+            if (src) {
+                addObjectToScene(src, e.offsetX);
+            }
+        });
+
+        function addObjectToScene(src, timelineX) {
+            const id = Date.now();
+            const initialX = effectPreview.clientWidth / 2 - 50;
+            const initialY = effectPreview.clientHeight / 2 - 50;
+
+            // Создаем DOM элемент
+            const el = document.createElement('img');
+            el.src = src;
+            el.className = 'effect-canvas-img';
+            el.id = `effect-obj-${id}`;
+            el.style.width = '100px';
+            el.style.left = `${initialX}px`;
+            el.style.top = `${initialY}px`;
+            
+            // Добавляем на сцену
+            effectPreview.appendChild(el);
+
+            // Создаем данные объекта
+            const objData = {
+                id: id,
+                el: el,
+                src: src,
+                x: initialX,
+                y: initialY,
+                scale: 1,
+                rotation: 0,
+                keyframes: {} // Объект с ключами: { "0.5": {x,y,scale,rotation}, "1.0": ... }
+            };
+
+            // Первый ключ на 0 секунде
+            objData.keyframes["0.0"] = { x: initialX, y: initialY, scale: 1, rotation: 0 };
+
+            effectObjects.push(objData);
+            
+            // Делаем объект перетаскиваемым на холсте
+            makeInteractive(objData);
+            
+            // Выделяем его
+            selectObject(id);
+        }
+
+        // --- ИНТЕРАКТИВНОСТЬ НА ХОЛСТЕ ---
+        function makeInteractive(objData) {
+            const el = objData.el;
+            let isDragging = false;
+            let startX, startY;
+
+            el.addEventListener('pointerdown', (e) => {
+                e.stopPropagation();
+                selectObject(objData.id);
+                isDragging = true;
+                startX = e.clientX - objData.x;
+                startY = e.clientY - objData.y;
+                el.setPointerCapture(e.pointerId);
+            });
+
+            el.addEventListener('pointermove', (e) => {
+                if (!isDragging) return;
+                objData.x = e.clientX - startX;
+                objData.y = e.clientY - startY;
+                updateObjectVisuals(objData);
+            });
+
+            el.addEventListener('pointerup', (e) => {
+                isDragging = false;
+                el.releasePointerCapture(e.pointerId);
+            });
+
+            // Колесико для масштаба и поворота
+            el.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                if (e.shiftKey) {
+                    // Поворот
+                    objData.rotation += e.deltaY > 0 ? 5 : -5;
+                } else {
+                    // Масштаб
+                    objData.scale += e.deltaY > 0 ? -0.1 : 0.1;
+                    objData.scale = Math.max(0.1, Math.min(5, objData.scale));
+                }
+                updateObjectVisuals(objData);
+            }, { passive: false });
+        }
+
+        function updateObjectVisuals(objData) {
+            objData.el.style.left = `${objData.x}px`;
+            objData.el.style.top = `${objData.y}px`;
+            objData.el.style.transform = `scale(${objData.scale}) rotate(${objData.rotation}deg)`;
+            
+            if (selectedObjId === objData.id) {
+                document.getElementById('propX').textContent = Math.round(objData.x);
+                document.getElementById('propY').textContent = Math.round(objData.y);
+                document.getElementById('propScale').textContent = objData.scale.toFixed(1);
+                document.getElementById('propRotate').textContent = Math.round(objData.rotation);
+            }
+        }
+
+        function selectObject(id) {
+            if (selectedObjId) {
+                const prevObj = effectObjects.find(o => o.id === selectedObjId);
+                if (prevObj) prevObj.el.classList.remove('selected');
+            }
+            selectedObjId = id;
+            const obj = effectObjects.find(o => o.id === id);
+            if (obj) {
+                obj.el.classList.add('selected');
+                effectProperties.style.display = 'block';
+                updateObjectVisuals(obj);
+            }
+        }
+
+        // --- КЛЮЧИ АНИМАЦИИ И ТАЙМЛАЙН ---
+        function updateTimelineUI() {
+            const percent = (currentTime / MAX_TIME) * 100;
+            timelinePlayhead.style.left = `${percent}%`;
+            effectTimeDisplay.textContent = currentTime.toFixed(1);
+        }
+
+        // Перетаскивание ползунка времени
+        let isScrubbing = false;
+        effectTimelineTrack.addEventListener('pointerdown', (e) => {
+            isScrubbing = true;
+            updatePlayheadFromMouse(e);
+        });
+        window.addEventListener('pointermove', (e) => { if (isScrubbing) updatePlayheadFromMouse(e); });
+        window.addEventListener('pointerup', () => { isScrubbing = false; });
+
+        function updatePlayheadFromMouse(e) {
+            const rect = effectTimelineTrack.getBoundingClientRect();
+            let x = e.clientX - rect.left;
+            x = Math.max(0, Math.min(x, rect.width));
+            
+            currentTime = (x / rect.width) * MAX_TIME;
+            updateTimelineUI();
+            
+            // Применяем интерполяцию ко всем объектам
+            effectObjects.forEach(obj => applyKeyframeAtTime(obj, currentTime));
+        }
+
+        // Кнопка "Добавить ключ"
+        addKeyframeBtn.addEventListener('click', () => {
+            if (!selectedObjId) return alert("Выберите картинку на холсте или таймлайне!");
+            const obj = effectObjects.find(o => o.id === selectedObjId);
+            if (!obj) return;
+
+            const timeKey = currentTime.toFixed(1);
+            obj.keyframes[timeKey] = { 
+                x: obj.x, y: obj.y, scale: obj.scale, rotation: obj.rotation 
+            };
+            
+            // Визуальная отметка на таймлайне (для простоты, в реальном коде нужны отдельные DOM элементы)
+            alert(`Ключ добавлен на ${timeKey}s`);
+        });
+
+        // Применение анимации (Интерполяция между ключами)
+        function applyKeyframeAtTime(obj, time) {
+            const times = Object.keys(obj.keyframes).map(Number).sort((a,b) => a-b);
+            if (times.length === 0) return;
+
+            let prevK = times[0];
+            let nextK = times[times.length - 1];
+
+            for (let i = 0; i < times.length; i++) {
+                if (times[i] <= time) prevK = times[i];
+                if (times[i] >= time) { nextK = times[i]; break; }
+            }
+
+            if (prevK === nextK) {
+                // Стоим ровно на ключе
+                const state = obj.keyframes[prevK.toFixed(1)];
+                Object.assign(obj, state);
+            } else {
+                // Интерполируем
+                const t = (time - prevK) / (nextK - prevK);
+                const k1 = obj.keyframes[prevK.toFixed(1)];
+                const k2 = obj.keyframes[nextK.toFixed(1)];
+
+                obj.x = k1.x + (k2.x - k1.x) * t;
+                obj.y = k1.y + (k2.y - k1.y) * t;
+                obj.scale = k1.scale + (k2.scale - k1.scale) * t;
+                obj.rotation = k1.rotation + (k2.rotation - k1.rotation) * t;
+            }
+            updateObjectVisuals(obj);
+        }
+
+        // Кнопка "Воспроизвести" (имитация)
+        let playInterval;
+        playEffectBtn.addEventListener('click', () => {
+            if (playInterval) clearInterval(playInterval);
+            currentTime = 0;
+            updateTimelineUI();
+            
+            playInterval = setInterval(() => {
+                currentTime += 0.1;
+                if (currentTime > MAX_TIME) {
+                    clearInterval(playInterval);
+                    currentTime = MAX_TIME;
+                }
+                updateTimelineUI();
+                effectObjects.forEach(obj => applyKeyframeAtTime(obj, currentTime));
+            }, 100);
+        });
+
         setupGlobalRealtime();
     </script>
 </body>
