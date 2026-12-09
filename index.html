@@ -533,6 +533,10 @@
             background: red; cursor: ew-resize; z-index: 100;
             box-shadow: 0 0 5px rgba(255,0,0,0.5);
         }
+        /* Стили для звонков */
+        #acceptCallBtn:hover { background: #45a049 !important; }
+        #declineCallBtn:hover { background: #da190b !important; }
+        #hangupBtn:hover { background: #cc0000 !important; }
     </style>
 </head>
 <body>
@@ -544,7 +548,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.5</div>
+    <div class="site-version">v0.1.6</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -584,6 +588,7 @@
         <main class="chat-area">
             <div class="chat-header" id="chatHeader" style="display: none;">
                 <button class="mobile-chats-btn" id="mobileChatsBtn">Чаты</button>
+		<button id="startCallBtn" style="display: none; background: #4CAF50; color: white; border: 2px solid black; border-radius: 8px; padding: 5px 10px; font-weight: bold; cursor: pointer; margin-left: 10px;">📞 Позвонить</button>
                 <div class="chat-title" id="chatTitleDisplay">Название чата</div>
                 <div class="participants-container" id="participantsContainer"></div>
             </div>
@@ -750,6 +755,31 @@
                 <button id="confirmCreateBtn">Открыть</button>
             </div>
         </div>
+    </div>
+
+    <!-- Окно входящего звонка -->
+    <div class="modal-overlay" id="incomingCallModal" style="z-index: 30000;">
+        <div class="modal-content" style="text-align: center;">
+            <h3 style="margin:0;">Входящий звонок</h3>
+            <p id="callerNameDisplay" style="font-size: 20px; font-weight: bold; margin: 15px 0;">Пользователь...</p>
+            <div style="display: flex; gap: 10px; justify-content: center;">
+                <button id="acceptCallBtn" style="padding: 10px 20px; background: #4CAF50; color: white; border: 3px solid black; border-radius: 10px; font-weight: bold; cursor: pointer;">Принять</button>
+                <button id="declineCallBtn" style="padding: 10px 20px; background: #f44336; color: white; border: 3px solid black; border-radius: 10px; font-weight: bold; cursor: pointer;">Отклонить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Окно активного звонка (с видео) -->
+    <div id="activeCallModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 30000; flex-direction: column; justify-content: center; align-items: center;">
+        <div style="position: relative; width: 100%; height: 80%; display: flex; justify-content: center; align-items: center;">
+            <!-- Видео собеседника (большое) -->
+            <video id="remoteVideo" autoplay playsinline style="max-width: 90%; max-height: 100%; border: 4px solid white; border-radius: 15px; background: #000;"></video>
+            
+            <!-- Твое видео (маленькое, в углу) -->
+            <video id="localVideo" autoplay muted playsinline style="position: absolute; bottom: 20px; right: 20px; width: 150px; height: 200px; border: 4px solid white; border-radius: 10px; background: #000; object-fit: cover;"></video>
+        </div>
+        
+        <button id="hangupBtn" style="margin-top: 20px; padding: 15px 30px; background: red; color: white; border: 3px solid white; border-radius: 50px; font-size: 18px; font-weight: bold; cursor: pointer;">Завершить</button>
     </div>
 
     <!-- Панель разработчика (появляется по ПКМ на логотипе) -->
@@ -1327,6 +1357,7 @@
             renderChats(); 
             updateRightPanel();
             if (supabaseClient) { renderMessages(); }
+            showCallButton();
         }
 
         window.deleteChat = async function(id) {
@@ -3283,6 +3314,164 @@
                 updateTimelineUI();
                 effectObjects.forEach(obj => applyKeyframeAtTime(obj, currentTime));
             }, 100);
+        });
+
+        // --- ЛОГИКА ЗВОНКОВ (WEBRTC) ---
+        let localStream;
+        let peerConnection;
+        let callChannel = null;
+        let isCalling = false;
+
+        // Бесплатные STUN-серверы (помогают соединиться через интернет)
+        const rtcConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' }
+            ]
+        };
+
+        // Показываем кнопку звонка, когда открыт чат
+        function showCallButton() {
+            const startCallBtn = document.getElementById('startCallBtn');
+            if (activeChatId) {
+                startCallBtn.style.display = 'block';
+            } else {
+                startCallBtn.style.display = 'none';
+            }
+        }
+        // Вызываем эту функцию при переключении чата (добавь в функцию selectChat())
+        // Вставь showCallButton(); в конец функции selectChat(id)
+
+        // 1. Инициация звонка
+        document.getElementById('startCallBtn').addEventListener('click', async () => {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                document.getElementById('localVideo').srcObject = localStream;
+                
+                document.getElementById('activeCallModal').style.display = 'flex';
+                isCalling = true;
+
+                // Создаем канал для сигнализации именно в этом чате
+                callChannel = supabaseClient.channel('call_' + activeChatId);
+                
+                // Слушаем ответы
+                callChannel.on('broadcast', { event: 'webrtc' }, (payload) => {
+                    handleSignal(payload.payload);
+                }).subscribe();
+
+                createPeerConnection();
+
+                // Создаем и отправляем предложение (Offer)
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'offer', offer: offer, callerName: usernameInput.value } });
+
+            } catch (err) {
+                alert("Ошибка доступа к камере: " + err.message);
+            }
+        });
+
+        // 2. Обработка входящих сигналов
+        async function handleSignal(data) {
+            if (data.type === 'offer') {
+                // Входящий звонок
+                if (isCalling) return; // Если уже на линии, игнорируем
+                
+                document.getElementById('callerNameDisplay').textContent = data.callerName || "Собеседник";
+                document.getElementById('incomingCallModal').classList.add('active');
+                
+                // Сохраняем оффер для принятия
+                window.pendingOffer = data.offer;
+
+            } else if (data.type === 'answer') {
+                // Собеседник принял звонок
+                await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
+                
+            } else if (data.type === 'ice-candidate') {
+                // Обмен сетевыми путями
+                if (data.candidate && peerConnection) {
+                    await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+                }
+            } else if (data.type === 'hangup') {
+                // Собеседник положил трубку
+                endCall(false);
+            }
+        }
+
+        // 3. Принятие звонка
+        document.getElementById('acceptCallBtn').addEventListener('click', async () => {
+            document.getElementById('incomingCallModal').classList.remove('active');
+            document.getElementById('activeCallModal').style.display = 'flex';
+            isCalling = true;
+
+            localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('localVideo').srcObject = localStream;
+
+            callChannel = supabaseClient.channel('call_' + activeChatId);
+            callChannel.on('broadcast', { event: 'webrtc' }, (payload) => {
+                handleSignal(payload.payload);
+            }).subscribe();
+
+            createPeerConnection();
+
+            // Принимаем оффер и отправляем ответ (Answer)
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(window.pendingOffer));
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+            callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'answer', answer: answer } });
+        });
+
+        // 4. Создание соединения (PeerConnection)
+        function createPeerConnection() {
+            peerConnection = new RTCPeerConnection(rtcConfig);
+
+            // Отправляем наши видео/аудио треки
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+
+            // Получаем видео собеседника
+            peerConnection.ontrack = (event) => {
+                document.getElementById('remoteVideo').srcObject = event.streams[0];
+            };
+
+            // Отправляем наши сетевые координаты (ICE)
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate) {
+                    callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'ice-candidate', candidate: event.candidate } });
+                }
+            };
+        }
+
+        // 5. Завершение звонка
+        function endCall(sendSignal = true) {
+            if (sendSignal && callChannel) {
+                callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'hangup' } });
+            }
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            if (callChannel) {
+                supabaseClient.removeChannel(callChannel);
+                callChannel = null;
+            }
+
+            isCalling = false;
+            document.getElementById('activeCallModal').style.display = 'none';
+            document.getElementById('localVideo').srcObject = null;
+            document.getElementById('remoteVideo').srcObject = null;
+        }
+
+        document.getElementById('hangupBtn').addEventListener('click', () => endCall(true));
+        document.getElementById('declineCallBtn').addEventListener('click', () => {
+            document.getElementById('incomingCallModal').classList.remove('active');
+            window.pendingOffer = null;
         });
 
         setupGlobalRealtime();
