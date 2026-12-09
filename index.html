@@ -548,7 +548,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.6</div>
+    <div class="site-version">v0.1.5</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -3321,6 +3321,7 @@
         let peerConnection;
         let callChannel = null;
         let isCalling = false;
+        let iceCandidatesQueue = []; // Очередь для ранних ICE-кандидатов
 
         // Бесплатные STUN-серверы (помогают соединиться через интернет)
         const rtcConfig = {
@@ -3375,27 +3376,42 @@
         async function handleSignal(data) {
             if (data.type === 'offer') {
                 // Входящий звонок
-                if (isCalling) return; // Если уже на линии, игнорируем
+                if (isCalling) return; 
                 
                 document.getElementById('callerNameDisplay').textContent = data.callerName || "Собеседник";
                 document.getElementById('incomingCallModal').classList.add('active');
-                
-                // Сохраняем оффер для принятия
                 window.pendingOffer = data.offer;
 
             } else if (data.type === 'answer') {
                 // Собеседник принял звонок
+                if (!peerConnection) return;
                 await peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
+                flushIceCandidates(); // <-- Применяем накопленные координаты
                 
             } else if (data.type === 'ice-candidate') {
                 // Обмен сетевыми путями
-                if (data.candidate && peerConnection) {
-                    await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+                if (data.candidate) {
+                    if (peerConnection && peerConnection.remoteDescription) {
+                        // Если соединение готово — применяем сразу
+                        await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+                    } else {
+                        // Если еще не готово — сохраняем в очередь
+                        iceCandidatesQueue.push(data.candidate);
+                    }
                 }
             } else if (data.type === 'hangup') {
-                // Собеседник положил трубку
                 endCall(false);
             }
+        }
+
+        // Вспомогательная функция для применения очереди
+        function flushIceCandidates() {
+            if (!peerConnection) return;
+            iceCandidatesQueue.forEach(candidate => {
+                peerConnection.addIceCandidate(new RTCIceCandidate(candidate))
+                    .catch(e => console.warn("Ошибка добавления ICE:", e));
+            });
+            iceCandidatesQueue = [];
         }
 
         // 3. Принятие звонка
@@ -3403,6 +3419,7 @@
             document.getElementById('incomingCallModal').classList.remove('active');
             document.getElementById('activeCallModal').style.display = 'flex';
             isCalling = true;
+            iceCandidatesQueue = []; // Очищаем очередь перед новым звонком
 
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             document.getElementById('localVideo').srcObject = localStream;
@@ -3414,8 +3431,11 @@
 
             createPeerConnection();
 
-            // Принимаем оффер и отправляем ответ (Answer)
+            // Принимаем оффер
             await peerConnection.setRemoteDescription(new RTCSessionDescription(window.pendingOffer));
+            flushIceCandidates(); // <-- Применяем накопленные координаты
+
+            // Отправляем ответ (Answer)
             const answer = await peerConnection.createAnswer();
             await peerConnection.setLocalDescription(answer);
             callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'answer', answer: answer } });
