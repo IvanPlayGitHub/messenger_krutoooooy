@@ -3344,28 +3344,38 @@
         // Вставь showCallButton(); в конец функции selectChat(id)
 
         // 1. Инициация звонка
+        // 1. Инициация звонка
         document.getElementById('startCallBtn').addEventListener('click', async () => {
             try {
                 localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
                 document.getElementById('localVideo').srcObject = localStream;
-                
                 document.getElementById('activeCallModal').style.display = 'flex';
                 isCalling = true;
+                iceCandidatesQueue = [];
 
-                // Создаем канал для сигнализации именно в этом чате
+                // Создаем канал для сигнализации
                 callChannel = supabaseClient.channel('call_' + activeChatId);
                 
-                // Слушаем ответы
                 callChannel.on('broadcast', { event: 'webrtc' }, (payload) => {
                     handleSignal(payload.payload);
-                }).subscribe();
+                });
 
-                createPeerConnection();
+                // ЖДЕМ ПОДКЛЮЧЕНИЯ КАНАЛА, и только потом шлем Offer
+                callChannel.subscribe(async (status) => {
+                    if (status === 'SUBSCRIBED') {
+                        createPeerConnection();
 
-                // Создаем и отправляем предложение (Offer)
-                const offer = await peerConnection.createOffer();
-                await peerConnection.setLocalDescription(offer);
-                callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'offer', offer: offer, callerName: usernameInput.value } });
+                        // Создаем и отправляем предложение (Offer)
+                        const offer = await peerConnection.createOffer();
+                        await peerConnection.setLocalDescription(offer);
+                        
+                        callChannel.send({ 
+                            type: 'broadcast', 
+                            event: 'webrtc', 
+                            payload: { type: 'offer', offer: offer, callerName: usernameInput.value } 
+                        });
+                    }
+                });
 
             } catch (err) {
                 alert("Ошибка доступа к камере: " + err.message);
@@ -3419,7 +3429,7 @@
             document.getElementById('incomingCallModal').classList.remove('active');
             document.getElementById('activeCallModal').style.display = 'flex';
             isCalling = true;
-            iceCandidatesQueue = []; // Очищаем очередь перед новым звонком
+            iceCandidatesQueue = []; 
 
             localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
             document.getElementById('localVideo').srcObject = localStream;
@@ -3427,18 +3437,28 @@
             callChannel = supabaseClient.channel('call_' + activeChatId);
             callChannel.on('broadcast', { event: 'webrtc' }, (payload) => {
                 handleSignal(payload.payload);
-            }).subscribe();
+            });
 
-            createPeerConnection();
+            // ЖДЕМ ПОДКЛЮЧЕНИЯ КАНАЛА
+            callChannel.subscribe(async (status) => {
+                if (status === 'SUBSCRIBED') {
+                    createPeerConnection();
 
-            // Принимаем оффер
-            await peerConnection.setRemoteDescription(new RTCSessionDescription(window.pendingOffer));
-            flushIceCandidates(); // <-- Применяем накопленные координаты
+                    // Принимаем оффер
+                    await peerConnection.setRemoteDescription(new RTCSessionDescription(window.pendingOffer));
+                    flushIceCandidates();
 
-            // Отправляем ответ (Answer)
-            const answer = await peerConnection.createAnswer();
-            await peerConnection.setLocalDescription(answer);
-            callChannel.send({ type: 'broadcast', event: 'webrtc', payload: { type: 'answer', answer: answer } });
+                    // Отправляем ответ (Answer)
+                    const answer = await peerConnection.createAnswer();
+                    await peerConnection.setLocalDescription(answer);
+                    
+                    callChannel.send({ 
+                        type: 'broadcast', 
+                        event: 'webrtc', 
+                        payload: { type: 'answer', answer: answer } 
+                    });
+                }
+            });
         });
 
         // 4. Создание соединения (PeerConnection)
