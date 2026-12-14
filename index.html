@@ -548,12 +548,13 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.5</div>
+    <div class="site-version">v0.1.6</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
     
     <div class="custom-context-menu" id="customContextMenu">
+        <button id="ctxLockBtn">🔒 Запаролить</button>
         <button id="ctxDeleteBtn">Удалить</button>
     </div>
 
@@ -750,6 +751,7 @@
         <div class="modal-content">
             <h3 style="margin:0; text-align:center;">Создать или войти в чат</h3>
             <input type="text" id="newChatNameInput" placeholder="Введите название комнаты..." autocomplete="off">
+            <div id="chatSearchStatus" style="text-align:center; font-size:13px; font-weight:bold; min-height: 18px; margin-top:-8px;"></div>
             <div class="modal-actions">
                 <button id="cancelCreateBtn">Отмена</button>
                 <button id="confirmCreateBtn">Открыть</button>
@@ -911,7 +913,9 @@
         let currentChannel = null;
         let currentParticipants = new Set(); 
         let contextChatId = null; 
-        const nameWords = ["бобик", "пупочек", "чебурек", "квантовый-огурец", "турбо-пельмень", "кринж-мастер","барбос","минипиг","табаёшник","ибупрофен","тюбик","порось"];
+        let unlockedChats = new Set(); // Чаты, разблокированные в этой сессии
+        let chatLocksCache = {}; // Кэш паролей чатов { chat_id: password }
+        const nameWords = ["бобик", "пупочек", "чебурек", "квантовый-огурец", "турбо-пельмень", "кринж-мастер","барбос","минипиг","ибупрофен","тюбик","порось"];
 
         // DOM
         const sidebar = document.getElementById('sidebar');
@@ -1186,7 +1190,32 @@
             customContextMenu.style.top = `${y}px`;
         }
         function hideContextMenu() { customContextMenu.style.display = 'none'; contextChatId = null; }
+        document.getElementById('ctxLockBtn').addEventListener('click', async () => {
+            if (!contextChatId) return;
+            const chat = chats.find(c => c.id === contextChatId);
+            if (!chat || !chat.isOwner) {
+                alert("Только владелец может запаролить этот чат!");
+                return;
+            }
+            hideContextMenu();
 
+            const pass = prompt(`Введите пароль для чата "${chat.id}" (оставьте пустым, чтобы снять пароль):`);
+            if (pass === null) return; // Отмена
+
+            if (pass.trim() === '') {
+                await supabaseClient.from('chat_locks').delete().eq('chat_id', chat.id);
+                unlockedChats.add(chat.id);
+                alert("Пароль снят!");
+            } else {
+                await supabaseClient.from('chat_locks').upsert({ 
+                    chat_id: chat.id, 
+                    password: pass.trim(), 
+                    owner: usernameInput.value.trim() 
+                });
+                unlockedChats.add(chat.id);
+                alert("Чат запаролен! 🔒");
+            }
+        });
         ctxDeleteBtn.addEventListener('click', () => {
             if (contextChatId) {
                 deleteChat(contextChatId);
@@ -1231,19 +1260,43 @@
         createChatBtn.addEventListener('click', () => {
             createChatModal.classList.add('active');
             newChatNameInput.value = '';
+            const statusEl = document.getElementById('chatSearchStatus');
+            if (statusEl) statusEl.textContent = ''; // очищаем статус
             setTimeout(() => newChatNameInput.focus(), 300);
         });
 
         function closeModal() { createChatModal.classList.remove('active'); }
         cancelCreateBtn.addEventListener('click', closeModal);
 
-        confirmCreateBtn.addEventListener('click', () => {
+        confirmCreateBtn.addEventListener('click', async () => {
             const chatName = newChatNameInput.value.trim();
             if (chatName !== '') {
-                if (!chats.find(c => c.id === chatName)) {
-                    chats.push({ id: chatName, name: chatName });
-                    saveState(); 
+                // Проверяем, существует ли чат в базе
+                const { count } = await supabaseClient.from('messages').select('*', { count: 'exact', head: true }).eq('chat_id', chatName);
+                const { data: lockData } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', chatName);
+
+                const existsInDb = (count && count > 0) || (lockData && lockData.length > 0);
+                const localChat = chats.find(c => c.id === chatName);
+
+                if (!localChat) {
+                    // Если чата нет локально — добавляем. Владелец тот, кто создал (если в БД пусто)
+                    chats.push({ id: chatName, name: chatName, isOwner: !existsInDb });
+                    saveState();
                 }
+
+                // Проверка пароля
+                if (lockData && lockData.length > 0) {
+                    chatLocksCache[chatName] = lockData[0].password;
+                    if (!unlockedChats.has(chatName)) {
+                        const pass = prompt(`Чат "${chatName}" запаролен 🔒. Введите пароль:`);
+                        if (pass !== lockData[0].password) {
+                            alert("Неверный пароль!");
+                            return;
+                        }
+                        unlockedChats.add(chatName);
+                    }
+                }
+
                 closeModal();
                 selectChat(chatName);
             } else { alert("Введите название комнаты."); }
@@ -1251,6 +1304,36 @@
 
         createChatModal.addEventListener('click', (e) => { if (e.target === createChatModal) closeModal(); });
         newChatNameInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') confirmCreateBtn.click(); });
+
+        // === ВОТ СЮДА ВСТАВЛЯЕШЬ СВОЙ БЛОК ПОИСКА ===
+        let searchTimeout;
+        newChatNameInput.addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            const val = e.target.value.trim();
+            const statusEl = document.getElementById('chatSearchStatus');
+            if (!val) { statusEl.textContent = ''; return; }
+            
+            statusEl.style.color = '#666';
+            statusEl.textContent = 'Поиск...';
+
+            searchTimeout = setTimeout(async () => {
+                const localExists = chats.some(c => c.id === val);
+                const { count } = await supabaseClient.from('messages').select('*', { count: 'exact', head: true }).eq('chat_id', val);
+                const { data: lockData } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', val);
+
+                const found = localExists || (count && count > 0) || (lockData && lockData.length > 0);
+
+                if (found) {
+                    statusEl.innerHTML = `✅ Чат найден! ${lockData?.length ? '🔒 Запаролен' : ''}`;
+                    statusEl.style.color = '#00796b';
+                } else {
+                    statusEl.innerHTML = `🆕 Чат не найден — будет создан новый (вы владелец)`;
+                    statusEl.style.color = '#0056b3';
+                }
+            }, 400);
+        });
+        // === КОНЕЦ БЛОКА ПОИСКА ===
+
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && createChatModal.classList.contains('active')) closeModal(); });
 
         function updateRightPanel() {
@@ -1313,7 +1396,17 @@
                 div.appendChild(nameWrapper);
                 div.appendChild(deleteBtn);
                 
-                div.onclick = () => {
+                div.onclick = async () => {
+                    // Проверяем пароль перед входом
+                    const { data: lockData } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', chat.id);
+                    if (lockData && lockData.length > 0 && !unlockedChats.has(chat.id)) {
+                        const pass = prompt(`Чат "${chat.name}" запаролен 🔒. Введите пароль:`);
+                        if (pass !== lockData[0].password) {
+                            alert("Неверный пароль!");
+                            return;
+                        }
+                        unlockedChats.add(chat.id);
+                    }
                     selectChat(chat.id);
                     if(window.innerWidth <= 768) toggleSidebar(); 
                 };
@@ -1322,6 +1415,8 @@
                     e.preventDefault(); 
                     e.stopPropagation();
                     hideTooltip();
+                    const lockBtn = document.getElementById('ctxLockBtn');
+                    lockBtn.style.display = chat.isOwner ? 'block' : 'none';
                     showContextMenu(e, chat.id);
                 });
 
