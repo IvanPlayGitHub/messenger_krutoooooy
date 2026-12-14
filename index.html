@@ -2780,8 +2780,9 @@
                     const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
                     
                     // Сохраняем ссылку в БД
+                    const safeChatId = encodeURIComponent(activeChatId.toString());
                     await supabaseClient.from('graffiti').insert({
-                        chat_id: activeChatId.toString(),
+                        chat_id: safeChatId,
                         image_url: data.publicUrl
                     });
                     
@@ -2912,16 +2913,23 @@
             let grafBg = document.getElementById('graffiti-bg');
             if (grafBg) grafBg.remove();
 
-            if (!supabaseClient) return;
+            if (!supabaseClient || !chatId) return;
 
-            const { data } = await supabaseClient.from('graffiti')
-                .select('*').eq('chat_id', chatId.toString())
+            // Кодируем ID чата, чтобы русские буквы не ломали URL
+            const safeChatId = encodeURIComponent(chatId.toString());
+
+            const { data, error } = await supabaseClient.from('graffiti')
+                .select('*').eq('chat_id', safeChatId)
                 .order('created_at', { ascending: false }).limit(1);
+
+            if (error) {
+                console.error("Ошибка загрузки граффити:", error);
+                return;
+            }
 
             if (data && data.length > 0) {
                 grafBg = document.createElement('img');
                 grafBg.id = 'graffiti-bg';
-                // ИЗМЕНЕНИЕ ЗДЕСЬ:
                 grafBg.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:auto; pointer-events:none; z-index: 10;';
                 grafBg.src = data[0].image_url;
                 messagesContainer.insertBefore(grafBg, messagesContainer.firstChild);
