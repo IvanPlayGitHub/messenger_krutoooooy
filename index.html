@@ -902,6 +902,9 @@
             if (Array.isArray(parsed)) chats = parsed;
         } catch (e) { console.warn("Ошибка чтения чатов, сброс."); }
 
+        // Миграция старых чатов: если isOwner не указан, считаем владельцем
+        chats = chats.map(c => ({ ...c, isOwner: c.isOwner !== false }));
+
         let unreadCounts = {};
         try {
             const parsedUnread = JSON.parse(localStorage.getItem('myUnreadCounts'));
@@ -1193,25 +1196,30 @@
         document.getElementById('ctxLockBtn').addEventListener('click', async () => {
             if (!contextChatId) return;
             const chat = chats.find(c => c.id === contextChatId);
-            if (!chat || !chat.isOwner) {
+            if (!chat || chat.isOwner === false) {
                 alert("Только владелец может запаролить этот чат!");
                 return;
             }
             hideContextMenu();
 
             const pass = prompt(`Введите пароль для чата "${chat.id}" (оставьте пустым, чтобы снять пароль):`);
-            if (pass === null) return; // Отмена
+            if (pass === null) return;
 
             if (pass.trim() === '') {
-                await supabaseClient.from('chat_locks').delete().eq('chat_id', chat.id);
+                const { error } = await supabaseClient.from('chat_locks').delete().eq('chat_id', chat.id);
+                if (error) { alert("Ошибка снятия пароля: " + error.message); return; }
                 unlockedChats.add(chat.id);
                 alert("Пароль снят!");
             } else {
-                await supabaseClient.from('chat_locks').upsert({ 
+                const { error } = await supabaseClient.from('chat_locks').upsert({ 
                     chat_id: chat.id, 
                     password: pass.trim(), 
                     owner: usernameInput.value.trim() 
-                });
+                }).select();
+                if (error) { 
+                    alert("Ошибка установки пароля: " + error.message + "\nПроверь таблицу chat_locks в Supabase!"); 
+                    return; 
+                }
                 unlockedChats.add(chat.id);
                 alert("Чат запаролен! 🔒");
             }
@@ -1279,8 +1287,8 @@
                 const localChat = chats.find(c => c.id === chatName);
 
                 if (!localChat) {
-                    // Если чата нет локально — добавляем. Владелец тот, кто создал (если в БД пусто)
-                    chats.push({ id: chatName, name: chatName, isOwner: !existsInDb });
+                    const isOwnerNow = !existsInDb || (lockData && lockData.length > 0 && lockData[0].owner === usernameInput.value.trim());
+                    chats.push({ id: chatName, name: chatName, isOwner: isOwnerNow });
                     saveState();
                 }
 
@@ -1397,8 +1405,9 @@
                 div.appendChild(deleteBtn);
                 
                 div.onclick = async () => {
-                    // Проверяем пароль перед входом
-                    const { data: lockData } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', chat.id);
+                    const { data: lockData, error } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', chat.id);
+                    if (error) console.error("Ошибка проверки пароля:", error);
+                    
                     if (lockData && lockData.length > 0 && !unlockedChats.has(chat.id)) {
                         const pass = prompt(`Чат "${chat.name}" запаролен 🔒. Введите пароль:`);
                         if (pass !== lockData[0].password) {
@@ -1416,7 +1425,7 @@
                     e.stopPropagation();
                     hideTooltip();
                     const lockBtn = document.getElementById('ctxLockBtn');
-                    lockBtn.style.display = chat.isOwner ? 'block' : 'none';
+                    lockBtn.style.display = (chat.isOwner !== false) ? 'block' : 'none';
                     showContextMenu(e, chat.id);
                 });
 
@@ -2112,7 +2121,17 @@
         updateTitle();
         
         if (activeChatId && chats.find(c => c.id === activeChatId)) {
-            selectChat(activeChatId);
+            (async () => {
+                const { data: lockData } = await supabaseClient.from('chat_locks').select('*').eq('chat_id', activeChatId);
+                if (lockData && lockData.length > 0 && !unlockedChats.has(activeChatId)) {
+                    // Не открываем запароленный чат без ввода пароля
+                    activeChatId = null;
+                    saveState();
+                    updateRightPanel();
+                } else {
+                    selectChat(activeChatId);
+                }
+            })();
         } else {
             activeChatId = null;
             saveState();
