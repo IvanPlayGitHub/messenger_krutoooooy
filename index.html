@@ -537,18 +537,83 @@
         #acceptCallBtn:hover { background: #45a049 !important; }
         #declineCallBtn:hover { background: #da190b !important; }
         #hangupBtn:hover { background: #cc0000 !important; }
-        /* --- TENOR GIF --- */
-
-        .tenor-gif-item {
-            width: 100%; height: 100px; object-fit: cover;
-            border: 2px solid black; border-radius: 8px;
-            cursor: pointer; background: white;
-            transition: transform 0.15s var(--ease-bounce);
+        /* --- СТИКЕРЫ --- */
+        .sticker-panel {
+            position: absolute;
+            right: 15px;
+            top: 70px;
+            width: 260px;
+            height: 400px;
+            background: white;
+            border: 3px solid black;
+            border-radius: 15px;
+            padding: 10px;
+            z-index: 150;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
         }
-        .tenor-gif-item:hover { transform: scale(1.05); border-color: #00796b; }
-        body.dark-mode #tenorResults { background: #2a2a2a; }
-        body.dark-mode .tenor-gif-item { border-color: white; }
-
+        body.dark-mode .sticker-panel { background: #1a1a1a; border-color: white; }
+        
+        .sticker-panel-header {
+            display: flex; justify-content: space-between; align-items: center;
+            font-weight: bold; border-bottom: 2px solid #ccc; padding-bottom: 5px;
+        }
+        #closeStickerPanelBtn {
+            width: 28px; height: 28px; border-radius: 50%;
+            border: 2px solid black; background: red; color: white;
+            font-weight: bold; cursor: pointer;
+        }
+        
+        .sticker-packs-list {
+            display: flex; flex-wrap: wrap; gap: 5px;
+            max-height: 100px; overflow-y: auto;
+            border-bottom: 2px solid #ccc; padding-bottom: 5px;
+        }
+        .sticker-pack-item {
+            width: 50px; height: 50px;
+            border: 2px solid black; border-radius: 8px;
+            cursor: pointer; object-fit: contain; background: white;
+            transition: transform 0.1s;
+        }
+        .sticker-pack-item:hover { transform: scale(1.1); }
+        body.dark-mode .sticker-pack-item { border-color: white; background: #333; }
+        
+        .stickers-grid {
+            flex: 1; overflow-y: auto;
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+        }
+        .sticker-item {
+            width: 100%; height: 65px;
+            border: 2px solid transparent; border-radius: 8px;
+            cursor: pointer; object-fit: contain; background: white;
+            transition: transform 0.1s, border-color 0.1s;
+        }
+        .sticker-item:hover { transform: scale(1.1); border-color: #00796b; }
+        body.dark-mode .sticker-item { background: #333; }
+        
+        /* Стикер в сообщении */
+        .message img.sticker-img {
+            border: none !important;
+            border-radius: 0 !important;
+            background: transparent !important;
+            width: 120px;
+            margin-top: 5px;
+            cursor: pointer;
+        }
+        
+        /* На мобилках панель меньше и прижата к низу справа */
+        @media (max-width: 768px) {
+            .sticker-panel {
+                position: fixed;
+                right: 10px;
+                bottom: 80px;
+                top: auto;
+                width: 220px;
+                height: 300px;
+            }
+        }
     </style>
 </head>
 <body>
@@ -650,6 +715,15 @@
                     </div>
                 </div>
             </div>
+	    <!-- Панель стикеров -->
+	    <div id="stickerPanel" class="sticker-panel" style="display: none;">
+	        <div class="sticker-panel-header">
+	            <span id="stickerPackTitle">Стикеры</span>
+	            <button id="closeStickerPanelBtn">✕</button>
+	        </div>
+	        <div id="stickerPacksList" class="sticker-packs-list"></div>
+	        <div id="stickersGrid" class="stickers-grid"></div>
+	    </div>
             <div class="messages-container" id="messagesContainer" style="display: none;">
                 <img id="frokCharacter" src="frok.gif" alt="Frok">
             </div>
@@ -665,7 +739,7 @@
                 <div id="attachmentMenu" class="attachment-menu">
                     <button id="recordVideoNoteBtn" title="Записать кружок (ПКМ - выбор камеры)">📹</button>
                     <input type="file" id="fileInput" style="display: none;">
-		      <button id="openTenorBtn" title="Отправить GIF">🎞️</button>
+		    <button id="openStickerBtn" title="Стикеры">😀</button>
                     <button id="uploadFileBtn" title="Прикрепить файл">📎</button>
                     <button id="magicWandBtn" title="Прикрепить звук к сообщению">🪄</button>
                     <button id="recordAudioBtn" title="Записать голосовое (ПКМ - выбор микрофона)">🎤</button>
@@ -841,23 +915,6 @@
                     <strong>Выбрано:</strong> <span id="selectedObjName">Картинка</span> | 
                     X: <span id="propX">0</span> | Y: <span id="propY">0</span> | Масштаб: <span id="propScale">1</span> | Поворот: <span id="propRotate">0</span>°
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Окно выбора GIF (Tenor) -->
-    <div class="modal-overlay" id="tenorModal" style="z-index: 27000;">
-        <div class="modal-content" style="max-width: 500px; width: 95%;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3 style="margin:0;">GIF из Tenor 🎞️</h3>
-                <button id="closeTenorBtn" style="width:30px; height:30px; border-radius:50%; border:3px solid black; background:red; color:white; font-weight:bold; cursor:pointer;">✕</button>
-            </div>
-            <div style="display:flex; gap:8px;">
-                <input type="text" id="tenorSearchInput" placeholder="Например: кот, смех, привет..." style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-size:16px; outline:none;">
-                <button id="tenorSearchBtn" style="padding:0 15px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#d0e8ff;">🔍</button>
-            </div>
-            <div id="tenorResults" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; max-height: 350px; overflow-y:auto; padding:5px; background:#f4f4f4; border:3px solid black; border-radius:10px;">
-                <div style="grid-column: 1 / -1; text-align:center; padding:20px; font-weight:bold; color:#666;">Введите запрос и нажмите 🔍</div>
             </div>
         </div>
     </div>
@@ -1610,6 +1667,10 @@
             // Парсим картинки
             let finalHTML = safeText.replace(/\[img\](.*?)\[\/img\]/g, (match, url) => {
                 return `<br><img src="${url}" alt="Картинка" loading="lazy">`;
+            });
+            // Парсим стикеры
+            finalHTML = finalHTML.replace(/\[sticker\](.*?)\[\/sticker\]/g, (match, url) => {
+                return `<br><img src="${url}" class="sticker-img" alt="Стикер" loading="lazy">`;
             });
 
             // Парсим обычное видео
@@ -3665,90 +3726,105 @@
             document.getElementById('incomingCallModal').classList.remove('active');
             window.pendingOffer = null;
         });
+        // --- СТИКЕРЫ ---
+        // ЗАМЕНИ это на свои папки и файлы! 
+        // Структура: папка = название пака, файлы внутри папки.
+        const STICKER_PACKS = {
+            "Котики": ["1.png", "2.png", "3.png"],
+            "Собачки": ["1.png", "2.png", "3.png"],
+            "Мемы": ["1.png", "2.png", "3.png"]
+        };
 
-        // --- ЛОГИКА TENOR GIF ---
-        const openTenorBtn = document.getElementById('openTenorBtn');
-        const tenorModal = document.getElementById('tenorModal');
-        const closeTenorBtn = document.getElementById('closeTenorBtn');
-        const tenorSearchInput = document.getElementById('tenorSearchInput');
-        const tenorSearchBtn = document.getElementById('tenorSearchBtn');
-        const tenorResults = document.getElementById('tenorResults');
+        const openStickerBtn = document.getElementById('openStickerBtn');
+        const stickerPanel = document.getElementById('stickerPanel');
+        const closeStickerPanelBtn = document.getElementById('closeStickerPanelBtn');
+        const stickerPacksList = document.getElementById('stickerPacksList');
+        const stickersGrid = document.getElementById('stickersGrid');
+        const stickerPackTitle = document.getElementById('stickerPackTitle');
 
-        const TENOR_KEY = window.TENOR_API_KEY || 'LIVDSRZULELA';
+        let stickerPacksRendered = false;
 
-        openTenorBtn.addEventListener('click', () => {
-            if (!activeChatId) return alert("Откройте чат!");
-            tenorModal.classList.add('active');
-            tenorSearchInput.focus();
-            // Закрываем мобильное меню, если открыто
-            if (attachmentMenu) attachmentMenu.classList.remove('show');
-        });
-
-        closeTenorBtn.addEventListener('click', () => {
-            tenorModal.classList.remove('active');
-        });
-
-        tenorModal.addEventListener('click', (e) => {
-            if (e.target === tenorModal) tenorModal.classList.remove('active');
-        });
-
-        async function searchTenorGifs(query) {
-            tenorResults.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:20px; font-weight:bold;">Загрузка...</div>';
-            
-            try {
-                const url = query.trim() 
-                    ? `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(query)}&key=${TENOR_KEY}&limit=18&media_filter=gif,tinygif`
-                    : `https://tenor.googleapis.com/v2/featured?key=${TENOR_KEY}&limit=18&media_filter=gif,tinygif`;
-
-                const res = await fetch(url);
-                const data = await res.json();
-
-                if (!data.results || data.results.length === 0) {
-                    tenorResults.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:20px;">Ничего не найдено 😢</div>';
-                    return;
+        function toggleStickerPanel() {
+            if (stickerPanel.style.display === 'none') {
+                stickerPanel.style.display = 'flex';
+                if (!stickerPacksRendered) {
+                    renderStickerPacks();
+                    stickerPacksRendered = true;
                 }
-
-                tenorResults.innerHTML = '';
-                data.results.forEach(gif => {
-                    const formats = gif.media_formats || {};
-                    const fullUrl = formats.gif ? formats.gif.url : (formats.tinygif ? formats.tinygif.url : null);
-                    const previewUrl = formats.tinygif ? formats.tinygif.url : fullUrl;
-                    
-                    if (!fullUrl) return;
-
-                    const img = document.createElement('img');
-                    img.src = previewUrl;
-                    img.className = 'tenor-gif-item';
-                    img.loading = 'lazy';
-                    
-                    img.onclick = async () => {
-                        tenorModal.classList.remove('active');
-                        await sendTenorGif(fullUrl);
-                    };
-                    tenorResults.appendChild(img);
-                });
-            } catch (err) {
-                console.error("Ошибка Tenor:", err);
-                tenorResults.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; color:red; padding:20px;">Ошибка загрузки GIF</div>';
+            } else {
+                stickerPanel.style.display = 'none';
             }
         }
 
-        async function sendTenorGif(url) {
-            if (!activeChatId || !supabaseClient) return;
-            let currentName = usernameInput.value.trim() || generateRandomUsername();
-            
-            await supabaseClient.from('messages').insert({
-                chat_id: activeChatId.toString(),
-                username: currentName,
-                text: ` [img]${url}[/img]`
+        function renderStickerPacks() {
+            stickerPacksList.innerHTML = '';
+            stickersGrid.innerHTML = '';
+            stickerPackTitle.textContent = 'Стикеры';
+
+            Object.keys(STICKER_PACKS).forEach(pack => {
+                const files = STICKER_PACKS[pack];
+                if (!files || files.length === 0) return;
+                // Иконка — случайный стикер из пака
+                const randomFile = files[Math.floor(Math.random() * files.length)];
+                const iconUrl = `stickers/${pack}/${randomFile}`;
+
+                const img = document.createElement('img');
+                img.src = iconUrl;
+                img.className = 'sticker-pack-item';
+                img.title = pack;
+                img.onclick = () => renderStickersForPack(pack);
+                stickerPacksList.appendChild(img);
             });
         }
 
-        tenorSearchBtn.addEventListener('click', () => searchTenorGifs(tenorSearchInput.value));
-        tenorSearchInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') searchTenorGifs(tenorSearchInput.value);
+        function renderStickersForPack(pack) {
+            stickerPackTitle.textContent = pack;
+            stickersGrid.innerHTML = '';
+            const files = STICKER_PACKS[pack] || [];
+
+            files.forEach(file => {
+                const url = `stickers/${pack}/${file}`;
+                const img = document.createElement('img');
+                img.src = url;
+                img.className = 'sticker-item';
+                img.loading = 'lazy';
+                img.onclick = () => {
+                    sendSticker(url);
+                    if (window.innerWidth <= 768) stickerPanel.style.display = 'none';
+                };
+                stickersGrid.appendChild(img);
+            });
+        }
+
+        async function sendSticker(url) {
+            if (!activeChatId || !supabaseClient) return;
+            let currentName = usernameInput.value.trim() || generateRandomUsername();
+            await supabaseClient.from('messages').insert({
+                chat_id: activeChatId.toString(),
+                username: currentName,
+                text: ` [sticker]${url}[/sticker]`
+            });
+        }
+
+        openStickerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!activeChatId) return alert("Откройте чат!");
+            toggleStickerPanel();
+            if (attachmentMenu) attachmentMenu.classList.remove('show');
         });
 
+        closeStickerPanelBtn.addEventListener('click', () => {
+            stickerPanel.style.display = 'none';
+        });
+
+        // Закрытие панели при клике вне её
+        document.addEventListener('click', (e) => {
+            if (stickerPanel && stickerPanel.style.display === 'flex' 
+                && !stickerPanel.contains(e.target) 
+                && e.target !== openStickerBtn) {
+                stickerPanel.style.display = 'none';
+            }
+        });
         setupGlobalRealtime();
     </script>
 </body>
