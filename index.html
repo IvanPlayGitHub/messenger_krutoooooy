@@ -3960,6 +3960,18 @@
                 .order('created_at', { ascending: false });
             if (!error && data) {
                 customStickerPacks = data.map(p => ({ ...p, stickers: p.stickers || [] }));
+                
+                // Автодобавление своих паков
+                const myName = usernameInput.value.trim();
+                customStickerPacks.forEach(pack => {
+                    if (pack.owner === myName) {
+                        const key = 'custom:' + pack.id;
+                        if (!myStickerPacks.includes(key)) {
+                            myStickerPacks.push(key);
+                        }
+                    }
+                });
+                saveMyPacks();
             }
         }
 
@@ -3987,7 +3999,11 @@
             });
 
             // Кастомные паки
+            // Кастомные паки — только добавленные пользователем
             customStickerPacks.forEach(pack => {
+                const key = 'custom:' + pack.id;
+                if (!myStickerPacks.includes(key)) return; // <-- ПРОПУСКАЕМ НЕДОБАВЛЕННЫЕ
+
                 const iconUrl = pack.icon_url || (pack.stickers[0] ? pack.stickers[0].url : '');
                 if (!iconUrl) return;
 
@@ -4334,6 +4350,12 @@
                 }
 
                 await supabaseClient.from('sticker_packs').update({ icon_url: iconUrl }).eq('id', packId);
+
+                const key = 'custom:' + packId;
+                if (!myStickerPacks.includes(key)) {
+                    myStickerPacks.push(key);
+                    saveMyPacks();
+                }
 
                 editingPackId = null;
                 editorStickers = [];
