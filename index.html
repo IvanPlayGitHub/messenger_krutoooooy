@@ -716,6 +716,8 @@
             z-index: 5;
         }
         .edit-pack-btn:hover { background: #ff9999; }
+        .sticker-pack-wrapper .edit-pack-btn { right: 2px; }
+        .sticker-pack-wrapper .edit-pack-btn:nth-of-type(2) { right: 22px; }
     </style>
 </head>
 <body>
@@ -727,7 +729,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.6</div>
+    <div class="site-version">v0.1.7</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -1044,7 +1046,6 @@
             <div id="stickerEditorList" class="sticker-editor-list"></div>
             <div id="stickerDropZone" class="sticker-drop-zone">Перетащите картинки сюда или нажмите для выбора</div>
             <input type="file" id="stickerFileInput" accept="image/*" multiple style="display:none;">
-            <button id="deleteStickerPackBtn" style="padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#ffcccc; width:100%; display:none;">🗑 Удалить у себя</button>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button id="drawStickerBtn" ...>🎨 Нарисовать</button>
                 <button id="saveStickerPackBtn" ...>Сохранить</button>
@@ -3937,6 +3938,16 @@
         const saveDrawStickerBtn = document.getElementById('saveDrawStickerBtn');
         const cancelDrawStickerBtn = document.getElementById('cancelDrawStickerBtn');
 
+        let hiddenBasePacks = [];
+        try {
+            const savedHidden = JSON.parse(localStorage.getItem('hiddenBasePacks'));
+            if (Array.isArray(savedHidden)) hiddenBasePacks = savedHidden;
+        } catch (e) {}
+
+        function saveHiddenBasePacks() {
+            localStorage.setItem('hiddenBasePacks', JSON.stringify(hiddenBasePacks));
+        }
+
         let myStickerPacks = [];
         try {
             const saved = JSON.parse(localStorage.getItem('myStickerPacks'));
@@ -3982,13 +3993,19 @@
             stickerPackTitle.style.display = 'none';
             stickersGrid.innerHTML = '';
 
-            // Локальные паки
+            // --- БАЗОВЫЕ ПАКИ ---
             Object.keys(STICKER_PACKS).forEach(pack => {
+                if (hiddenBasePacks.includes(pack)) return; // скрыт пользователем
+
                 const files = STICKER_PACKS[pack];
                 if (!files || files.length === 0) return;
+
                 const randomFile = files[Math.floor(Math.random() * files.length)];
                 const iconUrl = `stickers/${pack}/icon.png`;
                 const fallbackUrl = `stickers/${pack}/${randomFile}`;
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'sticker-pack-wrapper';
 
                 const img = document.createElement('img');
                 img.className = 'sticker-pack-item';
@@ -3996,14 +4013,29 @@
                 img.src = iconUrl;
                 img.onerror = () => { img.onerror = null; img.src = fallbackUrl; };
                 img.onclick = () => renderStickersForPack(pack);
-                stickerPacksList.appendChild(img);
+                wrapper.appendChild(img);
+
+                // Кнопка удаления у себя
+                const delBtn = document.createElement('button');
+                delBtn.className = 'edit-pack-btn'; // используем тот же стиль, что и у ✏️
+                delBtn.textContent = '🗑';
+                delBtn.title = 'Удалить у себя';
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if (!confirm(`Удалить пак "${pack}" из вашего списка?`)) return;
+                    hiddenBasePacks.push(pack);
+                    saveHiddenBasePacks();
+                    renderStickerPacks();
+                };
+                wrapper.appendChild(delBtn);
+
+                stickerPacksList.appendChild(wrapper);
             });
 
-            // Кастомные паки
-            // Кастомные паки — только добавленные пользователем
+            // --- КАСТОМНЫЕ ПАКИ (только добавленные) ---
             customStickerPacks.forEach(pack => {
                 const key = 'custom:' + pack.id;
-                if (!myStickerPacks.includes(key)) return; // <-- ПРОПУСКАЕМ НЕДОБАВЛЕННЫЕ
+                if (!myStickerPacks.includes(key)) return;
 
                 const iconUrl = pack.icon_url || (pack.stickers[0] ? pack.stickers[0].url : '');
                 if (!iconUrl) return;
@@ -4018,16 +4050,32 @@
                 img.onclick = () => renderCustomStickersForPack(pack);
                 wrapper.appendChild(img);
 
+                // Кнопка редактирования (только у своих)
                 if (pack.owner === usernameInput.value.trim()) {
                     const editBtn = document.createElement('button');
                     editBtn.className = 'edit-pack-btn';
                     editBtn.textContent = '✏️';
+                    editBtn.style.right = '18px'; // сдвигаем, чтобы не перекрывалась с 🗑
                     editBtn.onclick = (e) => {
                         e.stopPropagation();
                         openStickerPackEditor(pack);
                     };
                     wrapper.appendChild(editBtn);
                 }
+
+                // Кнопка удаления у себя
+                const delBtn = document.createElement('button');
+                delBtn.className = 'edit-pack-btn';
+                delBtn.textContent = '🗑';
+                delBtn.title = 'Удалить у себя';
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if (!confirm(`Удалить пак "${pack.name}" из вашего списка?`)) return;
+                    myStickerPacks = myStickerPacks.filter(k => k !== key);
+                    saveMyPacks();
+                    renderStickerPacks();
+                };
+                wrapper.appendChild(delBtn);
 
                 stickerPacksList.appendChild(wrapper);
             });
@@ -4248,24 +4296,6 @@
             stickerPackEditorModal.classList.remove('active');
         });
 
-        // --- УДАЛЕНИЕ ПАКА ТОЛЬКО У СЕБЯ ---
-        document.getElementById('deleteStickerPackBtn').addEventListener('click', () => {
-            if (!editingPackId) {
-                alert('Сначала сохраните пак, чтобы его можно было удалить.');
-                return;
-            }
-            if (!confirm('Удалить этот стикерпак из вашего списка? У других пользователей он останется.')) return;
-
-            const key = 'custom:' + editingPackId;
-            myStickerPacks = myStickerPacks.filter(k => k !== key);
-            saveMyPacks();
-
-            stickerPackEditorModal.classList.remove('active');
-            editingPackId = null;
-            editorStickers = [];
-            deletedStickerIds = [];
-            renderStickerPacks();
-        });
 
         // --- РИСОВАНИЕ СТИКЕРА ---
         let isDrawingSticker = false;
