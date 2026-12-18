@@ -666,6 +666,56 @@
             color: #666;
         }
         body.dark-mode #addStickerPackBtn:disabled { background: #444; color: #999; }
+        /* --- РЕДАКТОР СТИКЕРПАКОВ --- */
+        .sticker-editor-list {
+            display: flex; flex-wrap: wrap; gap: 8px;
+            max-height: 220px; overflow-y: auto;
+            border: 2px solid #ccc; border-radius: 10px; padding: 8px;
+            min-height: 70px; background: #f4f4f4;
+        }
+        body.dark-mode .sticker-editor-list { background: #2a2a2a; border-color: #444; }
+
+        .sticker-editor-item {
+            position: relative; width: 65px; height: 65px;
+            border: 2px solid transparent; border-radius: 8px;
+            background: white; display: flex; align-items: center; justify-content: center;
+        }
+        body.dark-mode .sticker-editor-item { background: #333; }
+        .sticker-editor-item img {
+            width: 100%; height: 100%; object-fit: contain; cursor: pointer;
+        }
+        .sticker-editor-item.is-icon { border-color: #00796b; background: #e0f7fa; }
+        body.dark-mode .sticker-editor-item.is-icon { background: #004d40; }
+
+        .sticker-editor-item .remove-sticker-btn {
+            position: absolute; top: -6px; right: -6px;
+            width: 22px; height: 22px; border-radius: 50%;
+            background: red; color: white; border: 2px solid black;
+            font-size: 12px; font-weight: bold; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .sticker-editor-item .icon-mark {
+            position: absolute; top: -6px; left: -6px;
+            font-size: 16px; pointer-events: none;
+        }
+
+        .sticker-drop-zone {
+            border: 2px dashed #999; border-radius: 10px; padding: 15px;
+            text-align: center; cursor: pointer; color: #666; font-weight: bold;
+            transition: background 0.2s;
+        }
+        .sticker-drop-zone:hover { background: #e0f7fa; }
+
+        /* Кнопка редактирования на иконке пака */
+        .sticker-pack-wrapper { position: relative; display: inline-block; }
+        .edit-pack-btn {
+            position: absolute; top: -6px; right: -6px;
+            width: 22px; height: 22px; border-radius: 50%;
+            background: #ffcccc; border: 2px solid black;
+            font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            z-index: 5;
+        }
+        .edit-pack-btn:hover { background: #ff9999; }
     </style>
 </head>
 <body>
@@ -769,10 +819,13 @@
             </div>
 
 	    <div id="stickerPanel" class="sticker-panel" style="display: none;">
-	        <div class="sticker-panel-header">
-	            <span>Стикеры</span>
+	    <div class="sticker-panel-header">
+	        <span>Стикеры</span>
+	        <div style="display:flex; gap:5px;">
+	            <button id="createStickerPackBtn" style="width:28px; height:28px; border-radius:50%; border:2px solid black; background:#d0e8ff; font-weight:bold; cursor:pointer;">+</button>
 	            <button id="closeStickerPanelBtn">✕</button>
-    	        </div>
+	        </div>
+	    </div>
 	        <div id="stickerPacksList" class="sticker-packs-list"></div>
 	        <div id="stickerPackTitle" style="font-weight:bold; text-align:center; display:none;"></div>
 	        <div id="stickersGrid" class="stickers-grid"></div>
@@ -981,6 +1034,34 @@
             </div>
             <div id="stickerPackPreviewGrid" class="pack-preview-grid"></div>
             <button id="addStickerPackBtn" style="padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; background:#d0e8ff;">Добавить</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="stickerPackEditorModal" style="z-index: 29000;">
+        <div class="modal-content" style="max-width: 500px;">
+            <h3 id="stickerPackEditorTitle" style="margin:0;">Создать стикерпак</h3>
+            <input type="text" id="stickerPackNameInput" placeholder="Название пака" style="padding:10px; border:3px solid black; border-radius:10px; font-size:16px;">
+            <div id="stickerEditorList" class="sticker-editor-list"></div>
+            <div id="stickerDropZone" class="sticker-drop-zone">Перетащите картинки сюда или нажмите для выбора</div>
+            <input type="file" id="stickerFileInput" accept="image/*" multiple style="display:none;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button id="drawStickerBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#fff;">🎨 Нарисовать</button>
+                <button id="saveStickerPackBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#d0e8ff;">Сохранить</button>
+                <button id="cancelStickerPackBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#fff;">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="drawStickerModal" style="z-index: 29500;">
+        <div class="modal-content" style="max-width: 300px; text-align:center;">
+            <h3 style="margin:0 0 10px 0;">Нарисовать стикер</h3>
+            <canvas id="drawStickerCanvas" width="200" height="200" style="border:3px solid black; border-radius:10px; background:white; touch-action:none; cursor:crosshair;"></canvas>
+            <div style="display:flex; gap:5px; margin-top:10px; justify-content:center; align-items:center;">
+                <input type="color" id="drawStickerColor" value="#000000" style="width:35px; height:35px; border:2px solid black; border-radius:8px; cursor:pointer;">
+                <button id="clearDrawStickerBtn" style="padding:8px; border:2px solid black; border-radius:8px; font-weight:bold; cursor:pointer;">Очистить</button>
+                <button id="saveDrawStickerBtn" style="padding:8px; border:2px solid black; border-radius:8px; font-weight:bold; background:#d0e8ff; cursor:pointer;">Готово</button>
+                <button id="cancelDrawStickerBtn" style="padding:8px; border:2px solid black; border-radius:8px; font-weight:bold; cursor:pointer;">✕</button>
+            </div>
         </div>
     </div>
 
@@ -1922,9 +2003,16 @@
                     img.addEventListener('click', (e) => {
                         e.stopPropagation();
                         const src = img.getAttribute('src');
-                        const match = src.match(/stickers\/([^\/]+)\//);
-                        if (match && match[1]) {
-                            openPackPreview(decodeURIComponent(match[1]));
+                        if (src.includes('sticker_packs/')) {
+                            const match = src.match(/sticker_packs\/(\d+)\//);
+                            if (match) {
+                                const packId = parseInt(match[1]);
+                                const pack = customStickerPacks.find(p => p.id === packId);
+                                if (pack) openPackPreviewCustom(pack);
+                            }
+                        } else {
+                            const match = src.match(/stickers\/([^\/]+)\//);
+                            if (match) openPackPreview(decodeURIComponent(match[1]));
                         }
                     });
                 } else if(!img.classList.contains('magic-sound-indicator')) {
@@ -3817,6 +3905,7 @@
         const openStickerBtn = document.getElementById('openStickerBtn');
         const stickerPanel = document.getElementById('stickerPanel');
         const closeStickerPanelBtn = document.getElementById('closeStickerPanelBtn');
+        const createStickerPackBtn = document.getElementById('createStickerPackBtn');
         const stickerPacksList = document.getElementById('stickerPacksList');
         const stickersGrid = document.getElementById('stickersGrid');
         const stickerPackTitle = document.getElementById('stickerPackTitle');
@@ -3827,72 +3916,111 @@
         const stickerPackPreviewGrid = document.getElementById('stickerPackPreviewGrid');
         const addStickerPackBtn = document.getElementById('addStickerPackBtn');
 
+        // Редактор
+        const stickerPackEditorModal = document.getElementById('stickerPackEditorModal');
+        const stickerPackEditorTitle = document.getElementById('stickerPackEditorTitle');
+        const stickerPackNameInput = document.getElementById('stickerPackNameInput');
+        const stickerEditorList = document.getElementById('stickerEditorList');
+        const stickerDropZone = document.getElementById('stickerDropZone');
+        const stickerFileInput = document.getElementById('stickerFileInput');
+        const drawStickerBtn = document.getElementById('drawStickerBtn');
+        const saveStickerPackBtn = document.getElementById('saveStickerPackBtn');
+        const cancelStickerPackBtn = document.getElementById('cancelStickerPackBtn');
+
+        // Рисование
+        const drawStickerModal = document.getElementById('drawStickerModal');
+        const drawStickerCanvas = document.getElementById('drawStickerCanvas');
+        const ctxDrawSticker = drawStickerCanvas.getContext('2d');
+        const drawStickerColor = document.getElementById('drawStickerColor');
+        const clearDrawStickerBtn = document.getElementById('clearDrawStickerBtn');
+        const saveDrawStickerBtn = document.getElementById('saveDrawStickerBtn');
+        const cancelDrawStickerBtn = document.getElementById('cancelDrawStickerBtn');
+
         let myStickerPacks = [];
         try {
             const saved = JSON.parse(localStorage.getItem('myStickerPacks'));
             if (Array.isArray(saved)) myStickerPacks = saved;
         } catch (e) {}
 
+        let customStickerPacks = [];
+        let editingPackId = null;
+        let editorStickers = [];
+        let deletedStickerIds = [];
+
         function saveMyPacks() {
             localStorage.setItem('myStickerPacks', JSON.stringify(myStickerPacks));
         }
-        function isPackAdded(pack) {
-            return myStickerPacks.includes(pack);
-        }
-        function addPack(pack) {
-            if (!isPackAdded(pack)) {
-                myStickerPacks.push(pack);
-                saveMyPacks();
+
+        // --- ЗАГРУЗКА КАСТОМНЫХ ПАКОВ ---
+        async function loadCustomStickerPacks() {
+            if (!supabaseClient) return;
+            const { data, error } = await supabaseClient
+                .from('sticker_packs')
+                .select('*, stickers(*)')
+                .order('created_at', { ascending: false });
+            if (!error && data) {
+                customStickerPacks = data.map(p => ({ ...p, stickers: p.stickers || [] }));
             }
         }
 
-        // Открытие/закрытие панели
-        function toggleStickerPanel() {
-            if (stickerPanel.style.display === 'none') {
-                stickerPanel.style.display = 'flex';
-                renderStickerPacks();
-            } else {
-                stickerPanel.style.display = 'none';
-            }
-        }
-
-        // Рендер списка ВСЕХ паков (без разделения)
-        // Рендер списка ВСЕХ паков
+        // --- РЕНДЕР ПАКОВ В ПАНЕЛИ ---
         function renderStickerPacks() {
             stickerPacksList.innerHTML = '';
+            stickerPackTitle.style.display = 'none';
+            stickersGrid.innerHTML = '';
+
+            // Локальные паки
             Object.keys(STICKER_PACKS).forEach(pack => {
                 const files = STICKER_PACKS[pack];
                 if (!files || files.length === 0) return;
-
-                const iconUrl = `stickers/${pack}/icon.png`;
                 const randomFile = files[Math.floor(Math.random() * files.length)];
+                const iconUrl = `stickers/${pack}/icon.png`;
                 const fallbackUrl = `stickers/${pack}/${randomFile}`;
 
                 const img = document.createElement('img');
                 img.className = 'sticker-pack-item';
                 img.title = pack;
-                
-                // Сначала пробуем загрузить icon.png
                 img.src = iconUrl;
-                
-                // Если icon.png нет (ошибка загрузки) — ставим случайный стикер
-                img.onerror = () => {
-                    img.onerror = null; // Защита от бесконечного цикла
-                    img.src = fallbackUrl;
-                };
-
+                img.onerror = () => { img.onerror = null; img.src = fallbackUrl; };
                 img.onclick = () => renderStickersForPack(pack);
                 stickerPacksList.appendChild(img);
             });
+
+            // Кастомные паки
+            customStickerPacks.forEach(pack => {
+                const iconUrl = pack.icon_url || (pack.stickers[0] ? pack.stickers[0].url : '');
+                if (!iconUrl) return;
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'sticker-pack-wrapper';
+
+                const img = document.createElement('img');
+                img.className = 'sticker-pack-item';
+                img.title = pack.name;
+                img.src = iconUrl;
+                img.onclick = () => renderCustomStickersForPack(pack);
+                wrapper.appendChild(img);
+
+                if (pack.owner === usernameInput.value.trim()) {
+                    const editBtn = document.createElement('button');
+                    editBtn.className = 'edit-pack-btn';
+                    editBtn.textContent = '✏️';
+                    editBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        openStickerPackEditor(pack);
+                    };
+                    wrapper.appendChild(editBtn);
+                }
+
+                stickerPacksList.appendChild(wrapper);
+            });
         }
 
-        // Показ стикеров выбранного пака в сетке для отправки
         function renderStickersForPack(pack) {
             stickerPackTitle.style.display = 'block';
             stickerPackTitle.textContent = pack;
             stickersGrid.innerHTML = '';
             const files = STICKER_PACKS[pack] || [];
-
             files.forEach(file => {
                 const url = `stickers/${pack}/${file}`;
                 const img = document.createElement('img');
@@ -3907,38 +4035,102 @@
             });
         }
 
-        // Открытие модалки предпросмотра пака (ТОЛЬКО ДОБАВЛЕНИЕ, БЕЗ ОТПРАВКИ)
-        function openPackPreview(pack) {
-            stickerPackModalTitle.textContent = pack;
-            stickerPackPreviewGrid.innerHTML = '';
-            
-            const files = STICKER_PACKS[pack] || [];
-            files.forEach(file => {
-                const url = `stickers/${pack}/${file}`;
+        function renderCustomStickersForPack(pack) {
+            stickerPackTitle.style.display = 'block';
+            stickerPackTitle.textContent = pack.name;
+            stickersGrid.innerHTML = '';
+            pack.stickers.forEach(s => {
                 const img = document.createElement('img');
-                img.src = url;
+                img.src = s.url;
+                img.className = 'sticker-item';
+                img.loading = 'lazy';
+                img.onclick = () => {
+                    sendSticker(s.url);
+                    if (window.innerWidth <= 768) stickerPanel.style.display = 'none';
+                };
+                stickersGrid.appendChild(img);
+            });
+        }
+
+        // --- ПРЕДПРОСМОТР (ДОБАВЛЕНИЕ) ---
+        function openPackPreview(packName) {
+            stickerPackModalTitle.textContent = packName;
+            stickerPackPreviewGrid.innerHTML = '';
+            const files = STICKER_PACKS[packName] || [];
+            files.forEach(file => {
+                const img = document.createElement('img');
+                img.src = `stickers/${packName}/${file}`;
                 img.className = 'pack-preview-item';
                 img.loading = 'lazy';
-                // Клик по стикеру в превью ничего не делает
                 img.onclick = null;
                 stickerPackPreviewGrid.appendChild(img);
             });
+            const editBtn = document.getElementById('editStickerPackBtn');
+            if (editBtn) editBtn.style.display = 'none';
 
-            if (isPackAdded(pack)) {
+            if (myStickerPacks.includes(packName)) {
                 addStickerPackBtn.disabled = true;
                 addStickerPackBtn.textContent = 'Добавлено';
             } else {
                 addStickerPackBtn.disabled = false;
                 addStickerPackBtn.textContent = 'Добавить';
             }
-
             addStickerPackBtn.onclick = () => {
-                if (!isPackAdded(pack)) {
-                    addPack(pack);
+                if (!myStickerPacks.includes(packName)) {
+                    myStickerPacks.push(packName);
+                    saveMyPacks();
                     addStickerPackBtn.disabled = true;
                     addStickerPackBtn.textContent = 'Добавлено';
                 }
             };
+            stickerPackModal.classList.add('active');
+        }
+
+        function openPackPreviewCustom(pack) {
+            stickerPackModalTitle.textContent = pack.name;
+            stickerPackPreviewGrid.innerHTML = '';
+            pack.stickers.forEach(s => {
+                const img = document.createElement('img');
+                img.src = s.url;
+                img.className = 'pack-preview-item';
+                img.onclick = null;
+                stickerPackPreviewGrid.appendChild(img);
+            });
+
+            const key = 'custom:' + pack.id;
+            if (myStickerPacks.includes(key)) {
+                addStickerPackBtn.disabled = true;
+                addStickerPackBtn.textContent = 'Добавлено';
+            } else {
+                addStickerPackBtn.disabled = false;
+                addStickerPackBtn.textContent = 'Добавить';
+            }
+            addStickerPackBtn.onclick = () => {
+                if (!myStickerPacks.includes(key)) {
+                    myStickerPacks.push(key);
+                    saveMyPacks();
+                    addStickerPackBtn.disabled = true;
+                    addStickerPackBtn.textContent = 'Добавлено';
+                }
+            };
+
+            let editBtn = document.getElementById('editStickerPackBtn');
+            if (!editBtn) {
+                editBtn = document.createElement('button');
+                editBtn.id = 'editStickerPackBtn';
+                editBtn.textContent = '✏️ Редактировать';
+                editBtn.style.cssText = 'margin-top:10px; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#ffcccc; width:100%;';
+                addStickerPackBtn.parentNode.appendChild(editBtn);
+            }
+            if (pack.owner === usernameInput.value.trim()) {
+                editBtn.style.display = 'block';
+                editBtn.onclick = () => {
+                    stickerPackModal.classList.remove('active');
+                    openStickerPackEditor(pack);
+                };
+            } else {
+                editBtn.style.display = 'none';
+            }
 
             stickerPackModal.classList.add('active');
         }
@@ -3950,6 +4142,214 @@
             if (e.target === stickerPackModal) stickerPackModal.classList.remove('active');
         });
 
+        // --- РЕДАКТОР ПАКА ---
+        function openStickerPackEditor(pack = null) {
+            editingPackId = pack ? pack.id : null;
+            deletedStickerIds = [];
+            stickerPackEditorTitle.textContent = pack ? 'Редактировать стикерпак' : 'Создать стикерпак';
+            stickerPackNameInput.value = pack ? pack.name : '';
+            editorStickers = pack ? pack.stickers.map(s => ({
+                id: s.id,
+                url: s.url,
+                isIcon: pack.icon_url === s.url
+            })) : [];
+            renderEditorStickers();
+            stickerPackEditorModal.classList.add('active');
+        }
+
+        function renderEditorStickers() {
+            stickerEditorList.innerHTML = '';
+            editorStickers.forEach((s, idx) => {
+                const div = document.createElement('div');
+                div.className = 'sticker-editor-item' + (s.isIcon ? ' is-icon' : '');
+                
+                const img = document.createElement('img');
+                img.src = s.url || s.previewUrl;
+                img.onclick = () => {
+                    editorStickers.forEach(x => x.isIcon = false);
+                    s.isIcon = true;
+                    renderEditorStickers();
+                };
+                div.appendChild(img);
+
+                if (s.isIcon) {
+                    const mark = document.createElement('div');
+                    mark.className = 'icon-mark';
+                    mark.textContent = '⭐';
+                    div.appendChild(mark);
+                }
+
+                const removeBtn = document.createElement('button');
+                removeBtn.className = 'remove-sticker-btn';
+                removeBtn.textContent = '✕';
+                removeBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if (s.id) deletedStickerIds.push(s.id);
+                    editorStickers.splice(idx, 1);
+                    renderEditorStickers();
+                };
+                div.appendChild(removeBtn);
+
+                stickerEditorList.appendChild(div);
+            });
+        }
+
+        function handleStickerFiles(files) {
+            Array.from(files).forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                const previewUrl = URL.createObjectURL(file);
+                editorStickers.push({ file, previewUrl, isIcon: false });
+            });
+            renderEditorStickers();
+        }
+
+        stickerDropZone.addEventListener('click', () => stickerFileInput.click());
+        stickerFileInput.addEventListener('change', (e) => {
+            handleStickerFiles(e.target.files);
+            stickerFileInput.value = '';
+        });
+        stickerDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            stickerDropZone.style.background = '#e0f7fa';
+        });
+        stickerDropZone.addEventListener('dragleave', () => {
+            stickerDropZone.style.background = '';
+        });
+        stickerDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            stickerDropZone.style.background = '';
+            handleStickerFiles(e.dataTransfer.files);
+        });
+
+        createStickerPackBtn.addEventListener('click', () => {
+            openStickerPackEditor(null);
+        });
+
+        cancelStickerPackBtn.addEventListener('click', () => {
+            stickerPackEditorModal.classList.remove('active');
+        });
+
+        // --- РИСОВАНИЕ СТИКЕРА ---
+        let isDrawingSticker = false;
+        let lastDrawX = 0, lastDrawY = 0;
+
+        drawStickerBtn.addEventListener('click', () => {
+            ctxDrawSticker.clearRect(0, 0, drawStickerCanvas.width, drawStickerCanvas.height);
+            drawStickerModal.classList.add('active');
+        });
+
+        clearDrawStickerBtn.addEventListener('click', () => {
+            ctxDrawSticker.clearRect(0, 0, drawStickerCanvas.width, drawStickerCanvas.height);
+        });
+
+        cancelDrawStickerBtn.addEventListener('click', () => {
+            drawStickerModal.classList.remove('active');
+        });
+
+        drawStickerCanvas.addEventListener('pointerdown', (e) => {
+            isDrawingSticker = true;
+            const rect = drawStickerCanvas.getBoundingClientRect();
+            lastDrawX = (e.clientX - rect.left) * (drawStickerCanvas.width / rect.width);
+            lastDrawY = (e.clientY - rect.top) * (drawStickerCanvas.height / rect.height);
+        });
+
+        drawStickerCanvas.addEventListener('pointermove', (e) => {
+            if (!isDrawingSticker) return;
+            const rect = drawStickerCanvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (drawStickerCanvas.width / rect.width);
+            const y = (e.clientY - rect.top) * (drawStickerCanvas.height / rect.height);
+            ctxDrawSticker.beginPath();
+            ctxDrawSticker.moveTo(lastDrawX, lastDrawY);
+            ctxDrawSticker.lineTo(x, y);
+            ctxDrawSticker.strokeStyle = drawStickerColor.value;
+            ctxDrawSticker.lineWidth = 5;
+            ctxDrawSticker.lineCap = 'round';
+            ctxDrawSticker.stroke();
+            lastDrawX = x;
+            lastDrawY = y;
+        });
+
+        window.addEventListener('pointerup', () => { isDrawingSticker = false; });
+
+        saveDrawStickerBtn.addEventListener('click', () => {
+            drawStickerCanvas.toBlob((blob) => {
+                const file = new File([blob], 'draw.png', { type: 'image/png' });
+                const previewUrl = URL.createObjectURL(file);
+                editorStickers.push({ file, previewUrl, isIcon: false });
+                renderEditorStickers();
+                drawStickerModal.classList.remove('active');
+            }, 'image/png');
+        });
+
+        // --- ЗАГРУЗКА ФАЙЛА В STORAGE ---
+        async function uploadStickerFile(file, packId) {
+            const ext = file.name ? file.name.split('.').pop().toLowerCase() : 'png';
+            const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+            const filePath = `sticker_packs/${packId}/${fileName}`;
+            const { error } = await supabaseClient.storage.from('chat-images').upload(filePath, file);
+            if (error) throw error;
+            const { data } = supabaseClient.storage.from('chat-images').getPublicUrl(filePath);
+            return data.publicUrl;
+        }
+
+        // --- СОХРАНЕНИЕ ПАКА ---
+        saveStickerPackBtn.addEventListener('click', async () => {
+            const name = stickerPackNameInput.value.trim();
+            if (!name) return alert('Введите название пака');
+            if (editorStickers.length === 0) return alert('Добавьте хотя бы один стикер');
+
+            saveStickerPackBtn.disabled = true;
+            saveStickerPackBtn.textContent = 'Сохранение...';
+
+            try {
+                let packId = editingPackId;
+                if (!packId) {
+                    const { data, error } = await supabaseClient.from('sticker_packs')
+                        .insert({ name, owner: usernameInput.value.trim() })
+                        .select().single();
+                    if (error) throw error;
+                    packId = data.id;
+                } else {
+                    const { error } = await supabaseClient.from('sticker_packs')
+                        .update({ name }).eq('id', packId);
+                    if (error) throw error;
+                }
+
+                if (deletedStickerIds.length > 0) {
+                    await supabaseClient.from('stickers').delete().in('id', deletedStickerIds);
+                }
+
+                for (const s of editorStickers) {
+                    if (s.file) {
+                        s.url = await uploadStickerFile(s.file, packId);
+                    }
+                }
+
+                const iconSticker = editorStickers.find(s => s.isIcon) || editorStickers[0];
+                const iconUrl = iconSticker.url;
+
+                const newRows = editorStickers.filter(s => !s.id).map(s => ({ pack_id: packId, url: s.url }));
+                if (newRows.length > 0) {
+                    await supabaseClient.from('stickers').insert(newRows);
+                }
+
+                await supabaseClient.from('sticker_packs').update({ icon_url: iconUrl }).eq('id', packId);
+
+                editingPackId = null;
+                editorStickers = [];
+                deletedStickerIds = [];
+                stickerPackEditorModal.classList.remove('active');
+                await loadCustomStickerPacks();
+                renderStickerPacks();
+            } catch (err) {
+                alert('Ошибка сохранения: ' + err.message);
+            } finally {
+                saveStickerPackBtn.disabled = false;
+                saveStickerPackBtn.textContent = 'Сохранить';
+            }
+        });
+
+        // --- ОТПРАВКА СТИКЕРА ---
         async function sendSticker(url) {
             if (!activeChatId || !supabaseClient) return;
             let currentName = usernameInput.value.trim() || generateRandomUsername();
@@ -3960,10 +4360,17 @@
             });
         }
 
-        openStickerBtn.addEventListener('click', (e) => {
+        // --- КНОПКА ПАНЕЛИ ---
+        openStickerBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
             if (!activeChatId) return alert("Откройте чат!");
-            toggleStickerPanel();
+            if (stickerPanel.style.display === 'none') {
+                stickerPanel.style.display = 'flex';
+                await loadCustomStickerPacks();
+                renderStickerPacks();
+            } else {
+                stickerPanel.style.display = 'none';
+            }
             if (attachmentMenu) attachmentMenu.classList.remove('show');
         });
 
