@@ -718,6 +718,7 @@
         .edit-pack-btn:hover { background: #ff9999; }
         .sticker-pack-wrapper .edit-pack-btn { right: 2px; }
         .sticker-pack-wrapper .edit-pack-btn:nth-of-type(2) { right: 22px; }
+        .modal-actions button[style*="#ffcccc"]:hover { background: #ff9999 !important; }
     </style>
 </head>
 <body>
@@ -729,7 +730,7 @@
     </div>
 
     <!-- Версия сайта -->
-    <div class="site-version">v0.1.7</div>
+    <div class="site-version">v0.1.6</div>
 
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <div class="custom-tooltip" id="tooltip"></div>
@@ -1047,9 +1048,14 @@
             <div id="stickerDropZone" class="sticker-drop-zone">Перетащите картинки сюда или нажмите для выбора</div>
             <input type="file" id="stickerFileInput" accept="image/*" multiple style="display:none;">
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button id="drawStickerBtn" ...>🎨 Нарисовать</button>
-                <button id="saveStickerPackBtn" ...>Сохранить</button>
-                <button id="cancelStickerPackBtn" ...>Отмена</button>
+                <div class="modal-actions" style="flex-wrap: wrap;">
+                    <button id="drawStickerBtn">🎨 Нарисовать</button>
+                    <button id="saveStickerPackBtn">Сохранить</button>
+                    <button id="cancelStickerPackBtn">Отмена</button>
+                </div>
+                <div class="modal-actions" style="margin-top: 8px;">
+                    <button id="deleteStickerPackAllBtn" style="background:#ffcccc; display:none;">🗑 Удалить у всех</button>
+                </div>
             </div>
         </div>
     </div>
@@ -4210,6 +4216,10 @@
         // --- РЕДАКТОР ПАКА ---
         function openStickerPackEditor(pack = null) {
             editingPackId = pack ? pack.id : null;
+            const delAllBtn = document.getElementById('deleteStickerPackAllBtn');
+            if (delAllBtn) {
+                delAllBtn.style.display = (pack && pack.owner === usernameInput.value.trim()) ? 'block' : 'none';
+            }
             const delBtn = document.getElementById('deleteStickerPackBtn');
             if (delBtn) delBtn.style.display = pack ? 'block' : 'none';
             deletedStickerIds = [];
@@ -4420,6 +4430,50 @@
             } finally {
                 saveStickerPackBtn.disabled = false;
                 saveStickerPackBtn.textContent = 'Сохранить';
+            }
+        });
+
+        // --- УДАЛЕНИЕ СТИКЕРПАКА ДЛЯ ВСЕХ ПОЛЬЗОВАТЕЛЕЙ ---
+        document.getElementById('deleteStickerPackAllBtn').addEventListener('click', async () => {
+            if (!editingPackId) return;
+            const pack = customStickerPacks.find(p => p.id === editingPackId);
+            if (!pack) return;
+            if (pack.owner !== usernameInput.value.trim()) {
+                alert('Только владелец может удалить пак для всех пользователей!');
+                return;
+            }
+            if (!confirm(`Удалить стикерпак "${pack.name}" для ВСЕХ пользователей? Это действие необратимо.`)) return;
+
+            try {
+                // 1. Удаляем файлы из Storage (если получится)
+                const paths = pack.stickers.map(s => {
+                    const m = s.url.match(/chat-images\/(.+)$/);
+                    return m ? decodeURIComponent(m[1]) : null;
+                }).filter(Boolean);
+                if (paths.length > 0) {
+                    await supabaseClient.storage.from('chat-images').remove(paths).catch(() => {});
+                }
+
+                // 2. Удаляем стикеры и сам пак из базы
+                await supabaseClient.from('stickers').delete().eq('pack_id', editingPackId);
+                await supabaseClient.from('sticker_packs').delete().eq('id', editingPackId);
+
+                // 3. Чистим локальные списки
+                const key = 'custom:' + editingPackId;
+                myStickerPacks = myStickerPacks.filter(k => k !== key);
+                saveMyPacks();
+                customStickerPacks = customStickerPacks.filter(p => p.id !== editingPackId);
+
+                // 4. Закрываем редактор и обновляем панель
+                stickerPackEditorModal.classList.remove('active');
+                editingPackId = null;
+                editorStickers = [];
+                deletedStickerIds = [];
+                renderStickerPacks();
+
+                alert('Стикерпак удалён для всех пользователей.');
+            } catch (err) {
+                alert('Ошибка удаления: ' + err.message);
             }
         });
 
