@@ -3857,18 +3857,30 @@
         }
 
         // Рендер списка ВСЕХ паков (без разделения)
+        // Рендер списка ВСЕХ паков
         function renderStickerPacks() {
             stickerPacksList.innerHTML = '';
             Object.keys(STICKER_PACKS).forEach(pack => {
                 const files = STICKER_PACKS[pack];
                 if (!files || files.length === 0) return;
+
+                const iconUrl = `stickers/${pack}/icon.png`;
                 const randomFile = files[Math.floor(Math.random() * files.length)];
-                const iconUrl = `stickers/${pack}/${randomFile}`;
+                const fallbackUrl = `stickers/${pack}/${randomFile}`;
 
                 const img = document.createElement('img');
-                img.src = iconUrl;
                 img.className = 'sticker-pack-item';
                 img.title = pack;
+                
+                // Сначала пробуем загрузить icon.png
+                img.src = iconUrl;
+                
+                // Если icon.png нет (ошибка загрузки) — ставим случайный стикер
+                img.onerror = () => {
+                    img.onerror = null; // Защита от бесконечного цикла
+                    img.src = fallbackUrl;
+                };
+
                 img.onclick = () => renderStickersForPack(pack);
                 stickerPacksList.appendChild(img);
             });
