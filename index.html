@@ -1229,6 +1229,44 @@
             if (!isLogoPatted && !isGameActive) logoImg.src = 'logo_assets/logo_idle.gif';
         });
 
+        // --- РЕАКЦИЯ ЛОГОТИПА НА КНОПКИ УДАЛЕНИЯ ---
+        let isHoveringDelete = false;
+
+        function updateLogoState() {
+            if (isGameActive) return; // в игре логотип с попкорном, не трогаем
+            if (isLogoPatted) return; // если его гладят — не перебиваем
+
+            if (isHoveringDelete) {
+                logoImg.onerror = () => { logoImg.onerror = null; logoImg.src = 'logo_assets/logo_idle.gif'; };
+                logoImg.src = 'logo_assets/logo_scared.gif';
+                logoHand.classList.remove('show');
+            } else if (!document.hasFocus()) {
+                logoImg.onerror = null;
+                logoImg.src = 'logo_assets/logo_dance.gif';
+                logoHand.classList.add('show');
+            } else {
+                logoImg.onerror = null;
+                logoImg.src = 'logo_assets/logo_idle.gif';
+                logoHand.classList.remove('show');
+            }
+        }
+
+        const deleteSelectors = '.delete-chat-btn, #msgDeleteBtn, #ctxDeleteBtn, #deleteStickerPackAllBtn';
+
+        document.addEventListener('mouseover', (e) => {
+            if (e.target.closest(deleteSelectors)) {
+                isHoveringDelete = true;
+                updateLogoState();
+            }
+        });
+
+        document.addEventListener('mouseout', (e) => {
+            if (e.target.closest(deleteSelectors)) {
+                isHoveringDelete = false;
+                updateLogoState();
+            }
+        });
+
         if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
             document.body.addEventListener('click', function() {
                 DeviceOrientationEvent.requestPermission().catch(console.error);
