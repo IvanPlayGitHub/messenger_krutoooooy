@@ -633,6 +633,39 @@
                 height: 300px;
             }
         }
+        /* --- ПРЕДПРОСМОТР СТИКЕРПАКА --- */
+        .pack-preview-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            padding: 5px;
+            border: 2px solid #ccc;
+            border-radius: 10px;
+            background: #f4f4f4;
+        }
+        body.dark-mode .pack-preview-grid { background: #2a2a2a; border-color: #444; }
+        
+        .pack-preview-item {
+            width: 100%;
+            height: 70px;
+            object-fit: contain;
+            border-radius: 8px;
+            cursor: pointer;
+            background: white;
+            border: 2px solid transparent;
+            transition: transform 0.1s, border-color 0.1s;
+        }
+        .pack-preview-item:hover { transform: scale(1.1); border-color: #00796b; }
+        body.dark-mode .pack-preview-item { background: #333; }
+        
+        #addStickerPackBtn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            color: #666;
+        }
+        body.dark-mode #addStickerPackBtn:disabled { background: #444; color: #999; }
     </style>
 </head>
 <body>
@@ -735,12 +768,16 @@
                 </div>
             </div>
 	    <!-- Панель стикеров -->
-	    <div id="stickerPanel" class="sticker-panel" style="display: none;">
+     	    <div id="stickerPanel" class="sticker-panel" style="display: none;">
 	        <div class="sticker-panel-header">
-	            <span id="stickerPackTitle">Стикеры</span>
+	            <span>Стикеры</span>
 	            <button id="closeStickerPanelBtn">✕</button>
 	        </div>
+	        <div style="font-size:12px; font-weight:bold;">Мои паки</div>
+	        <div id="myStickerPacksList" class="sticker-packs-list"></div>
+	        <div style="font-size:12px; font-weight:bold;">Все паки</div>
 	        <div id="stickerPacksList" class="sticker-packs-list"></div>
+       	        <div id="stickerPackTitle" style="font-weight:bold; text-align:center; display:none;"></div>
 	        <div id="stickersGrid" class="stickers-grid"></div>
 	    </div>
             <div class="messages-container" id="messagesContainer" style="display: none;">
@@ -935,6 +972,17 @@
                     X: <span id="propX">0</span> | Y: <span id="propY">0</span> | Масштаб: <span id="propScale">1</span> | Поворот: <span id="propRotate">0</span>°
                 </div>
             </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="stickerPackModal" style="z-index: 28000;">
+        <div class="modal-content" style="max-width: 450px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <h3 id="stickerPackModalTitle" style="margin:0;">Пак</h3>
+                <button id="closeStickerPackModalBtn" style="width:30px; height:30px; border-radius:50%; border:3px solid black; background:red; color:white; font-weight:bold; cursor:pointer;">✕</button>
+            </div>
+            <div id="stickerPackPreviewGrid" class="pack-preview-grid"></div>
+            <button id="addStickerPackBtn" style="padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; font-size:16px; cursor:pointer; background:#d0e8ff;">Добавить</button>
         </div>
     </div>
 
@@ -3760,36 +3808,78 @@
             "Анрей": ["1.png", "2.png", "3.png", "4.png", "5.png", "6.gif", "7.gif"]
         };
 
-        const openStickerBtn = document.getElementById('openStickerBtn');
+         const openStickerBtn = document.getElementById('openStickerBtn');
         const stickerPanel = document.getElementById('stickerPanel');
         const closeStickerPanelBtn = document.getElementById('closeStickerPanelBtn');
         const stickerPacksList = document.getElementById('stickerPacksList');
+        const myStickerPacksList = document.getElementById('myStickerPacksList');
         const stickersGrid = document.getElementById('stickersGrid');
         const stickerPackTitle = document.getElementById('stickerPackTitle');
+        
+        // Модалка предпросмотра
+        const stickerPackModal = document.getElementById('stickerPackModal');
+        const stickerPackModalTitle = document.getElementById('stickerPackModalTitle');
+        const closeStickerPackModalBtn = document.getElementById('closeStickerPackModalBtn');
+        const stickerPackPreviewGrid = document.getElementById('stickerPackPreviewGrid');
+        const addStickerPackBtn = document.getElementById('addStickerPackBtn');
 
-        let stickerPacksRendered = false;
+        // Список добавленных паков (хранится в localStorage)
+        let myStickerPacks = [];
+        try {
+            const saved = JSON.parse(localStorage.getItem('myStickerPacks'));
+            if (Array.isArray(saved)) myStickerPacks = saved;
+        } catch (e) {}
 
+        function saveMyPacks() {
+            localStorage.setItem('myStickerPacks', JSON.stringify(myStickerPacks));
+        }
+
+        function isPackAdded(pack) {
+            return myStickerPacks.includes(pack);
+        }
+
+        function addPack(pack) {
+            if (!isPackAdded(pack)) {
+                myStickerPacks.push(pack);
+                saveMyPacks();
+            }
+        }
+
+        // Открытие/закрытие панели
         function toggleStickerPanel() {
             if (stickerPanel.style.display === 'none') {
                 stickerPanel.style.display = 'flex';
-                if (!stickerPacksRendered) {
-                    renderStickerPacks();
-                    stickerPacksRendered = true;
-                }
+                renderStickerPacks();
+                renderMyStickerPacks();
             } else {
                 stickerPanel.style.display = 'none';
             }
         }
 
+        // Рендер ВСЕХ паков (для добавления)
         function renderStickerPacks() {
             stickerPacksList.innerHTML = '';
-            stickersGrid.innerHTML = '';
-            stickerPackTitle.textContent = 'Стикеры';
-
             Object.keys(STICKER_PACKS).forEach(pack => {
                 const files = STICKER_PACKS[pack];
                 if (!files || files.length === 0) return;
-                // Иконка — случайный стикер из пака
+                const randomFile = files[Math.floor(Math.random() * files.length)];
+                const iconUrl = `stickers/${pack}/${randomFile}`;
+
+                const img = document.createElement('img');
+                img.src = iconUrl;
+                img.className = 'sticker-pack-item';
+                img.title = pack;
+                img.onclick = () => openPackPreview(pack);
+                stickerPacksList.appendChild(img);
+            });
+        }
+
+        // Рендер МОИХ паков (для отправки)
+        function renderMyStickerPacks() {
+            myStickerPacksList.innerHTML = '';
+            myStickerPacks.forEach(pack => {
+                const files = STICKER_PACKS[pack];
+                if (!files || files.length === 0) return;
                 const randomFile = files[Math.floor(Math.random() * files.length)];
                 const iconUrl = `stickers/${pack}/${randomFile}`;
 
@@ -3798,11 +3888,13 @@
                 img.className = 'sticker-pack-item';
                 img.title = pack;
                 img.onclick = () => renderStickersForPack(pack);
-                stickerPacksList.appendChild(img);
+                myStickerPacksList.appendChild(img);
             });
         }
 
+        // Показ стикеров выбранного (моего) пака в сетке для отправки
         function renderStickersForPack(pack) {
+            stickerPackTitle.style.display = 'block';
             stickerPackTitle.textContent = pack;
             stickersGrid.innerHTML = '';
             const files = STICKER_PACKS[pack] || [];
@@ -3821,6 +3913,59 @@
             });
         }
 
+        // Открытие модалки предпросмотра пака
+        function openPackPreview(pack) {
+            stickerPackModalTitle.textContent = pack;
+            stickerPackPreviewGrid.innerHTML = '';
+            
+            const files = STICKER_PACKS[pack] || [];
+            files.forEach(file => {
+                const url = `stickers/${pack}/${file}`;
+                const img = document.createElement('img');
+                img.src = url;
+                img.className = 'pack-preview-item';
+                img.loading = 'lazy';
+                img.onclick = () => {
+                    if (isPackAdded(pack)) {
+                        sendSticker(url);
+                        stickerPackModal.classList.remove('active');
+                    } else {
+                        alert('Сначала добавьте этот стикерпак!');
+                    }
+                };
+                stickerPackPreviewGrid.appendChild(img);
+            });
+
+            // Настройка кнопки "Добавить"
+            if (isPackAdded(pack)) {
+                addStickerPackBtn.disabled = true;
+                addStickerPackBtn.textContent = 'Добавлено';
+            } else {
+                addStickerPackBtn.disabled = false;
+                addStickerPackBtn.textContent = 'Добавить';
+            }
+
+            addStickerPackBtn.onclick = () => {
+                if (!isPackAdded(pack)) {
+                    addPack(pack);
+                    addStickerPackBtn.disabled = true;
+                    addStickerPackBtn.textContent = 'Добавлено';
+                    renderMyStickerPacks(); // обновляем список "Мои паки"
+                }
+            };
+
+            stickerPackModal.classList.add('active');
+        }
+
+        // Закрытие модалки
+        closeStickerPackModalBtn.addEventListener('click', () => {
+            stickerPackModal.classList.remove('active');
+        });
+        stickerPackModal.addEventListener('click', (e) => {
+            if (e.target === stickerPackModal) stickerPackModal.classList.remove('active');
+        });
+
+        // Отправка стикера в чат
         async function sendSticker(url) {
             if (!activeChatId || !supabaseClient) return;
             let currentName = usernameInput.value.trim() || generateRandomUsername();
@@ -3831,6 +3976,7 @@
             });
         }
 
+        // Кнопка открытия панели
         openStickerBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (!activeChatId) return alert("Откройте чат!");
