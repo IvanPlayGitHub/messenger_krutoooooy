@@ -1044,10 +1044,11 @@
             <div id="stickerEditorList" class="sticker-editor-list"></div>
             <div id="stickerDropZone" class="sticker-drop-zone">Перетащите картинки сюда или нажмите для выбора</div>
             <input type="file" id="stickerFileInput" accept="image/*" multiple style="display:none;">
+            <button id="deleteStickerPackBtn" style="padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#ffcccc; width:100%; display:none;">🗑 Удалить у себя</button>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button id="drawStickerBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#fff;">🎨 Нарисовать</button>
-                <button id="saveStickerPackBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#d0e8ff;">Сохранить</button>
-                <button id="cancelStickerPackBtn" style="flex:1; padding:10px; border:3px solid black; border-radius:10px; font-weight:bold; cursor:pointer; background:#fff;">Отмена</button>
+                <button id="drawStickerBtn" ...>🎨 Нарисовать</button>
+                <button id="saveStickerPackBtn" ...>Сохранить</button>
+                <button id="cancelStickerPackBtn" ...>Отмена</button>
             </div>
         </div>
     </div>
@@ -4161,6 +4162,8 @@
         // --- РЕДАКТОР ПАКА ---
         function openStickerPackEditor(pack = null) {
             editingPackId = pack ? pack.id : null;
+            const delBtn = document.getElementById('deleteStickerPackBtn');
+            if (delBtn) delBtn.style.display = pack ? 'block' : 'none';
             deletedStickerIds = [];
             stickerPackEditorTitle.textContent = pack ? 'Редактировать стикерпак' : 'Создать стикерпак';
             stickerPackNameInput.value = pack ? pack.name : '';
@@ -4243,6 +4246,25 @@
 
         cancelStickerPackBtn.addEventListener('click', () => {
             stickerPackEditorModal.classList.remove('active');
+        });
+
+        // --- УДАЛЕНИЕ ПАКА ТОЛЬКО У СЕБЯ ---
+        document.getElementById('deleteStickerPackBtn').addEventListener('click', () => {
+            if (!editingPackId) {
+                alert('Сначала сохраните пак, чтобы его можно было удалить.');
+                return;
+            }
+            if (!confirm('Удалить этот стикерпак из вашего списка? У других пользователей он останется.')) return;
+
+            const key = 'custom:' + editingPackId;
+            myStickerPacks = myStickerPacks.filter(k => k !== key);
+            saveMyPacks();
+
+            stickerPackEditorModal.classList.remove('active');
+            editingPackId = null;
+            editorStickers = [];
+            deletedStickerIds = [];
+            renderStickerPacks();
         });
 
         // --- РИСОВАНИЕ СТИКЕРА ---
