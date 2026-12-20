@@ -840,6 +840,192 @@
             }
         }
 
+        /* ========================================= */
+        /* --- ПУЛЬС ПРИ НАВЕДЕНИИ + ПЛАВНЫЙ СКРОЛЛ --- */
+        /* ========================================= */
+        html,
+        body,
+        .messages-container,
+        .chat-list,
+        .stickers-grid,
+        .sticker-packs-list,
+        .pack-preview-grid,
+        .sticker-editor-list,
+        .effect-images-list,
+        .effect-timeline-track,
+        .sticker-panel,
+        .modal-content {
+            scroll-behavior: smooth;
+        }
+        .messages-container, .chat-list { overscroll-behavior: contain; }
+
+        .message {
+            animation-name: slideInMessage;
+            animation-duration: 0.45s;
+            animation-timing-function: var(--ease-out);
+            animation-fill-mode: backwards; /* не блокирует transform при hover */
+            transform-origin: center center;
+        }
+        .message.no-bubble:has(.sticker-img) {
+            animation: none !important;
+        }
+
+        /* Базовая плавная возвратка (плавное затухание обратно) */
+        .message,
+        .attachment-preview,
+        .audio-player,
+        .custom-context-menu,
+        .attachment-menu,
+        .sticker-panel,
+        #graffitiToolbar {
+            transition:
+                transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.3s ease,
+                border-color 0.3s ease,
+                box-shadow 0.3s ease;
+            transform-origin: center center;
+        }
+
+        /* Быстрый подскок при наведении (только устройства с мышкой) */
+        @media (hover: hover) {
+            .message:hover,
+            .attachment-preview:hover,
+            .audio-player:hover,
+            .custom-context-menu:hover,
+            .attachment-menu:hover {
+                transform: scale(1.045);
+                transition:
+                    transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1),
+                    background-color 0.3s ease,
+                    border-color 0.3s ease,
+                    box-shadow 0.3s ease;
+            }
+            .sticker-panel:hover,
+            #graffitiToolbar:hover {
+                transform: scale(1.015);
+                transition: transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1);
+            }
+            .message .audio-player:hover {
+                transform: scale(1.035);
+            }
+        }
+
+        /* ========================================= */
+        /* --- ПЛАВНОЕ ОТКРЫТИЕ МЕДИА НА ПОЛНЫЙ ЭКРАН --- */
+        /* ========================================= */
+        .media-modal {
+            display: flex;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            background-color: rgba(0, 0, 0, 0);
+            backdrop-filter: blur(0px);
+            -webkit-backdrop-filter: blur(0px);
+            transition:
+                opacity 0.35s ease,
+                background-color 0.35s ease,
+                backdrop-filter 0.35s ease,
+                visibility 0.35s ease;
+        }
+        .media-modal.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            background-color: rgba(0, 0, 0, 0.92);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+        .fullscreen-content {
+            transform: scale(0.82) translateY(18px);
+            opacity: 0;
+            transition:
+                transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1),
+                opacity 0.3s ease;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+        }
+        .media-modal.active .fullscreen-content {
+            transform: scale(1) translateY(0);
+            opacity: 1;
+        }
+        .close-media {
+            transition: transform 0.25s var(--ease-bounce), color 0.2s ease;
+        }
+        .close-media:hover {
+            transform: rotate(90deg) scale(1.15);
+            color: #ffcccc;
+        }
+
+        /* ========================================= */
+        /* --- СТИКЕРЫ: БЕЛАЯ ОБВОДКА + АНИМАЦИЯ ОТПРАВКИ --- */
+        /* ========================================= */
+        @keyframes stickerSend {
+            0% {
+                opacity: 0;
+                transform: perspective(600px) translateY(36px) scale(0.25) rotate(-28deg) rotateX(55deg) rotateY(45deg);
+            }
+            26% {
+                opacity: 1;
+                transform: perspective(600px) translateY(-8px) scale(1.1) rotate(9deg) rotateX(-18deg) rotateY(-12deg);
+            }
+            46% {
+                transform: perspective(600px) translateY(-15px) scale(1.17) rotate(-5deg) rotateX(10deg) rotateY(8deg);
+            }
+            66% {
+                transform: perspective(600px) translateY(4px) scale(0.94) rotate(3deg) rotateX(-4deg) rotateY(-3deg);
+            }
+            82% {
+                transform: perspective(600px) translateY(-3px) scale(1.04) rotate(-1deg);
+            }
+            100% {
+                opacity: 1;
+                transform: perspective(600px) translateY(0) scale(1) rotate(0deg) rotateX(0deg) rotateY(0deg);
+            }
+        }
+
+        /* Жирная белая обводка через многослойный drop-shadow */
+        .message img.sticker-img,
+        .sticker-item,
+        .pack-preview-item,
+        .sticker-pack-item {
+            filter:
+                drop-shadow(2.2px 0 0 #fff) drop-shadow(-2.2px 0 0 #fff)
+                drop-shadow(0 2.2px 0 #fff) drop-shadow(0 -2.2px 0 #fff)
+                drop-shadow(1.6px 1.6px 0 #fff) drop-shadow(-1.6px -1.6px 0 #fff)
+                drop-shadow(1.6px -1.6px 0 #fff) drop-shadow(-1.6px 1.6px 0 #fff)
+                drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3)) !important;
+        }
+
+        .message img.sticker-img {
+            transform-origin: center bottom;
+            animation: stickerSend 0.75s cubic-bezier(0.22, 1.35, 0.36, 1) backwards;
+            transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @media (hover: hover) {
+            .message img.sticker-img:hover {
+                transform: scale(1.06) rotate(-1deg);
+                transition: transform 0.09s ease-out;
+            }
+        }
+
+        /* Пружинистый ховер у стикеров в панели */
+        .sticker-item,
+        .pack-preview-item,
+        .sticker-pack-item {
+            transition:
+                transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.2s ease;
+        }
+        @media (hover: hover) {
+            .sticker-item:hover,
+            .pack-preview-item:hover,
+            .sticker-pack-item:hover {
+                transform: scale(1.12);
+                transition: transform 0.09s ease-out, border-color 0.2s ease;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -2969,38 +3155,53 @@
         const fullscreenImg = document.getElementById('fullscreenImg');
         const fullscreenVid = document.getElementById('fullscreenVid');
         let currentZoom = 1;
+        let mediaModalCloseTimeout = null;
 
         function openMediaModal(src, type) {
+            clearTimeout(mediaModalCloseTimeout);
+            mediaModal.classList.remove('active');
             mediaModal.style.display = 'flex';
+
+            fullscreenImg.style.transition = '';
+            fullscreenImg.style.transform = '';
+            currentZoom = 1;
+
             if (type === 'image') {
                 fullscreenImg.src = src;
                 fullscreenImg.style.display = 'block';
                 fullscreenVid.style.display = 'none';
-                currentZoom = 1;
-                fullscreenImg.style.transform = `scale(1)`;
             } else {
                 fullscreenVid.src = src;
                 fullscreenVid.style.display = 'block';
                 fullscreenImg.style.display = 'none';
-                fullscreenVid.play();
+                fullscreenVid.play().catch(() => {});
             }
+
+            // Двойной rAF нужен, чтобы браузер успел применить стартовое состояние
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => mediaModal.classList.add('active'));
+            });
         }
 
         function closeMediaModal() {
-            mediaModal.style.display = 'none';
-            fullscreenImg.src = '';
-            fullscreenVid.pause();
-            fullscreenVid.src = '';
+            mediaModal.classList.remove('active');
+            clearTimeout(mediaModalCloseTimeout);
+
+            mediaModalCloseTimeout = setTimeout(() => {
+                if (mediaModal.classList.contains('active')) return;
+                mediaModal.style.display = 'none';
+                fullscreenImg.src = '';
+                fullscreenVid.pause();
+                fullscreenVid.src = '';
+            }, 360);
         }
 
-        document.querySelector('.close-media').onclick = closeMediaModal;
-        mediaModal.onclick = (e) => { if (e.target === mediaModal) closeMediaModal(); };
-
-        // Зум колесиком мыши
+        // Зум колесиком — быстрый, чтобы не тормозил
         fullscreenImg.addEventListener('wheel', (e) => {
             e.preventDefault();
             currentZoom += e.deltaY > 0 ? -0.1 : 0.1;
-            currentZoom = Math.max(0.5, Math.min(5, currentZoom)); // От 0.5x до 5x
+            currentZoom = Math.max(0.5, Math.min(5, currentZoom));
+            fullscreenImg.style.transition = 'transform 0.08s ease-out';
             fullscreenImg.style.transform = `scale(${currentZoom})`;
         });
         // --- ЗАПИСЬ ВИДЕОКРУЖКОВ (ЧЕРЕЗ CANVAS) ---
