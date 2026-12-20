@@ -55,14 +55,15 @@
         .logo-popcorn.show { opacity: 1; transform: scale(1) translateY(0); }
 
         .logo-dance-hand {
-            position: absolute; top: 50%; left: -15px; width: 45px; height: 45px; /* Рука ближе */
+            position: absolute; top: 50%; left: 50%; width: 45px; height: 45px;
             opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+            z-index: 2;
         }
         .logo-dance-hand.show { opacity: 1; animation: handTaunt 0.5s infinite alternate; }
         
         @keyframes handTaunt {
-            from { transform: translateY(-50%) rotate(-15deg); }
-            to { transform: translateY(-50%) rotate(15deg); }
+            from { transform: translate(-50%, -50%) rotate(-15deg) scale(1); }
+            to { transform: translate(-50%, -50%) rotate(15deg) scale(1.1); }
         }
 
         @keyframes logoWobble {
@@ -256,7 +257,6 @@
 	        .logo-dance-hand {
 	            width: 52px;
 	            height: 52px;
-	            left: -8px;
 	        }
         }
 
@@ -738,6 +738,111 @@
         .sticker-pack-wrapper .edit-pack-btn { right: 2px; }
         .sticker-pack-wrapper .edit-pack-btn:nth-of-type(2) { right: 22px; }
         .modal-actions button[style*="#ffcccc"]:hover { background: #ff9999 !important; }
+
+        /* ========================================= */
+        /* --- ГЛОБАЛЬНАЯ ПЛАВНОСТЬ И АНИМАЦИИ --- */
+        /* ========================================= */
+        html { scroll-behavior: smooth; }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(14px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes rippleAnim {
+            to { transform: scale(1); opacity: 0; }
+        }
+
+        /* Мягкое появление сайдбара и чата */
+        .sidebar > * { animation: fadeInUp 0.5s var(--ease-out) both; }
+        .sidebar > *:nth-child(1) { animation-delay: 0.05s; }
+        .sidebar > *:nth-child(2) { animation-delay: 0.10s; }
+        .sidebar > *:nth-child(3) { animation-delay: 0.15s; }
+        .chat-area { animation: fadeInScale 0.5s var(--ease-out) both; }
+
+        /* Сообщения — с лёгким перелётом */
+        @keyframes slideInMessage {
+            0% { opacity: 0; transform: translateY(24px) scale(0.9); }
+            60% { opacity: 1; transform: translateY(-3px) scale(1.02); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .message { animation: slideInMessage 0.45s var(--ease-out) both; }
+
+        /* Универсальная пружинистость кнопок */
+        button {
+            transition: transform 0.18s var(--ease-bounce), box-shadow 0.25s var(--ease-out),
+                        background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+            will-change: transform;
+        }
+        button:hover { transform: translateY(-1px); }
+        button:active { transform: translateY(1px) scale(0.97); }
+
+        /* Свечение у полей ввода */
+        input:focus {
+            box-shadow: 0 0 0 4px rgba(0, 121, 107, 0.18) !important;
+            transition: box-shadow 0.25s var(--ease-out);
+        }
+
+        /* Чаты в списке — пружинистый ховер и тень */
+        .chat-item {
+            transition: transform 0.25s var(--ease-bounce), background 0.25s ease,
+                        border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        .chat-item:hover {
+            transform: translateX(6px) scale(1.01);
+            box-shadow: 4px 4px 0 rgba(0,0,0,0.12);
+        }
+        .chat-item.active { box-shadow: 3px 3px 0 rgba(0,0,0,0.18); }
+
+        /* Модалки: размытие фона + пружина */
+        .modal-overlay {
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            transition: opacity 0.3s ease, visibility 0.3s ease, backdrop-filter 0.3s ease;
+        }
+        .modal-content { transition: transform 0.4s var(--ease-bounce), opacity 0.3s ease; }
+
+        /* Выезд панели стикеров */
+        .sticker-panel { animation: fadeInScale 0.35s var(--ease-bounce) both; }
+
+        /* Аватарки участников */
+        .participant-avatar, .participant-more {
+            transition: transform 0.25s var(--ease-bounce), box-shadow 0.25s ease, background-color 0.25s ease;
+        }
+        .participant-avatar:hover, .participant-more:hover {
+            transform: translateY(-5px) scale(1.08);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.18);
+        }
+
+        /* Тулбары и меню прикреплений */
+        #graffitiToolbar, .attachment-menu { animation: fadeInUp 0.35s var(--ease-bounce) both; }
+
+        /* Логотип — лёгкое «дыхание» в покое */
+        @keyframes logoBreath {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-3px) scale(1.03); }
+        }
+        .logo-container { animation: logoBreath 3.2s ease-in-out infinite; }
+        .logo-container:active { animation: none; }
+
+        /* Скроллбары */
+        ::-webkit-scrollbar { width: 10px; height: 10px; }
+        ::-webkit-scrollbar-thumb {
+            background: #000; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: #333; background-clip: padding-box; }
+
+        /* Уважение к системной настройке «уменьшить движение» */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.001ms !important;
+                transition-duration: 0.001ms !important;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -4572,6 +4677,36 @@
                 stickerPanel.style.display = 'none';
             }
         });
+
+        // --- RIPPLE-ЭФФЕКТ ПРИ НАЖАТИИ ---
+        document.addEventListener('pointerdown', (e) => {
+            const btn = e.target.closest('button, .chat-item, .color-btn');
+            if (!btn) return;
+
+            const rect = btn.getBoundingClientRect();
+            const size = Math.max(rect.width, rect.height) * 1.6;
+            const ripple = document.createElement('span');
+
+            ripple.style.cssText = `
+                position: absolute;
+                border-radius: 50%;
+                pointer-events: none;
+                width: ${size}px;
+                height: ${size}px;
+                left: ${e.clientX - rect.left - size / 2}px;
+                top: ${e.clientY - rect.top - size / 2}px;
+                background: rgba(0, 121, 107, 0.25);
+                transform: scale(0);
+                opacity: 0.9;
+                animation: rippleAnim 0.55s ease-out forwards;
+            `;
+
+            if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
+            btn.style.overflow = 'hidden';
+            btn.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 600);
+        });
+
         setupGlobalRealtime();
     </script>
 </body>
