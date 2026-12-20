@@ -3155,10 +3155,13 @@
         const fullscreenImg = document.getElementById('fullscreenImg');
         const fullscreenVid = document.getElementById('fullscreenVid');
         let currentZoom = 1;
+
+        // --- МЕДИА-МОДАЛКА (ПЛАВНОЕ ОТКРЫТИЕ/ЗАКРЫТИЕ) ---
         let mediaModalCloseTimeout = null;
 
         function openMediaModal(src, type) {
             clearTimeout(mediaModalCloseTimeout);
+
             mediaModal.classList.remove('active');
             mediaModal.style.display = 'flex';
 
@@ -3177,7 +3180,6 @@
                 fullscreenVid.play().catch(() => {});
             }
 
-            // Двойной rAF нужен, чтобы браузер успел применить стартовое состояние
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => mediaModal.classList.add('active'));
             });
@@ -3189,6 +3191,7 @@
 
             mediaModalCloseTimeout = setTimeout(() => {
                 if (mediaModal.classList.contains('active')) return;
+
                 mediaModal.style.display = 'none';
                 fullscreenImg.src = '';
                 fullscreenVid.pause();
@@ -3196,7 +3199,28 @@
             }, 360);
         }
 
-        // Зум колесиком — быстрый, чтобы не тормозил
+        // Крестик
+        const closeMediaBtn = document.querySelector('.close-media');
+        if (closeMediaBtn) {
+            closeMediaBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMediaModal();
+            });
+        }
+
+        // Клик по тёмному фону
+        mediaModal.addEventListener('click', (e) => {
+            if (e.target === mediaModal) closeMediaModal();
+        });
+
+        // Закрытие по Escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && mediaModal.classList.contains('active')) {
+                closeMediaModal();
+            }
+        });
+
+        // Зум колесиком
         fullscreenImg.addEventListener('wheel', (e) => {
             e.preventDefault();
             currentZoom += e.deltaY > 0 ? -0.1 : 0.1;
@@ -3204,6 +3228,7 @@
             fullscreenImg.style.transition = 'transform 0.08s ease-out';
             fullscreenImg.style.transform = `scale(${currentZoom})`;
         });
+
         // --- ЗАПИСЬ ВИДЕОКРУЖКОВ (ЧЕРЕЗ CANVAS) ---
         const recordVideoNoteBtn = document.getElementById('recordVideoNoteBtn');
         const videoNoteModal = document.getElementById('videoNoteModal');
