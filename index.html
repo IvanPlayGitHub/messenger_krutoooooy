@@ -752,9 +752,6 @@
             from { opacity: 0; transform: scale(0.96); }
             to { opacity: 1; transform: scale(1); }
         }
-        @keyframes rippleAnim {
-            to { transform: scale(1); opacity: 0; }
-        }
 
         /* Мягкое появление сайдбара и чата */
         .sidebar > * { animation: fadeInUp 0.5s var(--ease-out) both; }
@@ -2061,7 +2058,7 @@
                 messagesContainer.appendChild(img);
             }
 
-            // --- ВОСПРОИЗВЕДЕНИЕ МАГИЧЕСКОГО ЗВУКА ---
+            // --- ВОСПРОИЗВЕДЕНИЕ МАГИЧЕСКОГО ЗВУКА (С АНИМАЦИЕЙ) ---
             if (magicAudioUrl) {
                 const soundIcon = document.createElement('span');
                 soundIcon.className = 'magic-sound-indicator';
@@ -2069,14 +2066,108 @@
                 soundIcon.title = 'Сообщение со звуком';
                 senderDiv.appendChild(soundIcon);
 
-                const hiddenAudio = new Audio(magicAudioUrl);
+                const hiddenAudio = new Audio();
+                hiddenAudio.crossOrigin = 'anonymous';
+                hiddenAudio.src = magicAudioUrl;
+
+                let magicAnimId = null;
+                let audioSource = null;
+                let analyser = null;
+
+                function resetMagicTransform() {
+                    msgDiv.style.transform = '';
+                    msgDiv.style.willChange = '';
+                }
+
+                function startMagicAnimation() {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    if (!window.magicAudioCtx) window.magicAudioCtx = new AudioCtx();
+                    const audioCtx = window.magicAudioCtx;
+                    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+
+                    if (!audioSource) {
+                        try {
+                            audioSource = audioCtx.createMediaElementSource(hiddenAudio);
+                            analyser = audioCtx.createAnalyser();
+                            analyser.fftSize = 256;
+                            analyser.smoothingTimeConstant = 0.75;
+                            audioSource.connect(analyser);
+                            analyser.connect(audioCtx.destination);
+                        } catch (e) {
+                            console.warn('WebAudio error:', e);
+                            return;
+                        }
+                    }
+
+                    const timeData = new Uint8Array(analyser.fftSize);
+                    const freqData = new Uint8Array(analyser.frequencyBinCount);
+
+                    cancelAnimationFrame(magicAnimId);
+
+                    const animate = () => {
+                        if (hiddenAudio.paused || hiddenAudio.ended) {
+                            resetMagicTransform();
+                            return;
+                        }
+
+                        analyser.getByteTimeDomainData(timeData);
+                        let sum = 0;
+                        for (let i = 0; i < timeData.length; i++) {
+                            const v = (timeData[i] - 128) / 128;
+                            sum += v * v;
+                        }
+                        const rms = Math.sqrt(sum / timeData.length);
+
+                        analyser.getByteFrequencyData(freqData);
+                        let weightedSum = 0;
+                        let totalWeight = 0;
+                        for (let i = 0; i < freqData.length; i++) {
+                            const w = freqData[i];
+                            if (w > 0) {
+                                weightedSum += i * w;
+                                totalWeight += w;
+                            }
+                        }
+                        const centroid = totalWeight ? weightedSum / totalWeight : 0;
+                        const pitchNorm = centroid / freqData.length; // 0..1
+
+                        const scale = 1 + rms * 0.35;          // громкость -> размер
+                        const translateY = -pitchNorm * 14;   // тон -> высота (вверх)
+                        const rotate = (pitchNorm - 0.5) * 2; // лёгкий наклон
+
+                        msgDiv.style.transform = `translateY(${translateY}px) scale(${scale}) rotate(${rotate}deg)`;
+                        msgDiv.style.willChange = 'transform';
+
+                        magicAnimId = requestAnimationFrame(animate);
+                    };
+
+                    magicAnimId = requestAnimationFrame(animate);
+                }
+
+                hiddenAudio.addEventListener('play', startMagicAnimation);
+                hiddenAudio.addEventListener('ended', () => {
+                    cancelAnimationFrame(magicAnimId);
+                    resetMagicTransform();
+                });
+                hiddenAudio.addEventListener('pause', () => {
+                    cancelAnimationFrame(magicAnimId);
+                    resetMagicTransform();
+                });
+
                 const observer = new IntersectionObserver((entries) => {
                     entries.forEach(entry => {
                         if (entry.isIntersecting && hiddenAudio.paused && !hiddenAudio.dataset.played) {
-                            hiddenAudio.dataset.played = "true"; 
+                            hiddenAudio.dataset.played = "true";
                             hiddenAudio.play().catch(e => {
                                 soundIcon.style.cursor = 'pointer';
-                                soundIcon.onclick = () => { hiddenAudio.currentTime = 0; hiddenAudio.play(); };
+                                soundIcon.onclick = () => {
+                                    hiddenAudio.currentTime = 0;
+                                    if (window.magicAudioCtx && window.magicAudioCtx.state === 'suspended') {
+                                        window.magicAudioCtx.resume();
+                                    }
+                                    hiddenAudio.play();
+                                };
                             });
                         }
                     });
@@ -4677,36 +4768,6 @@
                 stickerPanel.style.display = 'none';
             }
         });
-
-        // --- RIPPLE-ЭФФЕКТ ПРИ НАЖАТИИ ---
-        document.addEventListener('pointerdown', (e) => {
-            const btn = e.target.closest('button, .chat-item, .color-btn');
-            if (!btn) return;
-
-            const rect = btn.getBoundingClientRect();
-            const size = Math.max(rect.width, rect.height) * 1.6;
-            const ripple = document.createElement('span');
-
-            ripple.style.cssText = `
-                position: absolute;
-                border-radius: 50%;
-                pointer-events: none;
-                width: ${size}px;
-                height: ${size}px;
-                left: ${e.clientX - rect.left - size / 2}px;
-                top: ${e.clientY - rect.top - size / 2}px;
-                background: rgba(0, 121, 107, 0.25);
-                transform: scale(0);
-                opacity: 0.9;
-                animation: rippleAnim 0.55s ease-out forwards;
-            `;
-
-            if (getComputedStyle(btn).position === 'static') btn.style.position = 'relative';
-            btn.style.overflow = 'hidden';
-            btn.appendChild(ripple);
-            setTimeout(() => ripple.remove(), 600);
-        });
-
         setupGlobalRealtime();
     </script>
 </body>
