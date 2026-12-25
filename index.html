@@ -1492,23 +1492,9 @@
         const confirmCreateBtn = document.getElementById('confirmCreateBtn');
         const themeToggle = document.getElementById('themeToggle');
 
-        // --- ИГРА ---
-        const gameBtn = document.getElementById('gameBtn');
-        
-        let frok = document.getElementById('frokCharacter');
-        if (!frok) {
-            frok = document.createElement('img');
-            frok.id = 'frokCharacter';
-            frok.src = 'frok.gif';
-            frok.alt = 'Frok';
-            messagesContainer.appendChild(frok);
-        }
-
+        // --- ИГРА УДАЛЕНА ---
         let isGameActive = false;
-        let gameLoopId;
-        let frokPhysics = { x: 0, y: 0, vx: 0, vy: 0, gravity: 0.6, jumpPower: 13, rotation: 0 };
-        let keys = { left: false, right: false };
-        let platforms = []; 
+        function stopGame() {}
 
         // ЛОГОТИП ЛОГИКА
         const logoContainer = document.getElementById('mainLogo');
@@ -1572,189 +1558,6 @@
                 updateLogoState();
             }
         });
-
-        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            document.body.addEventListener('click', function() {
-                DeviceOrientationEvent.requestPermission().catch(console.error);
-            }, { once: true });
-        }
-        function startGame() {
-            if (!activeChatId || messagesContainer.querySelectorAll('.message').length === 0) {
-                alert("Сначала отправьте хотя бы одно сообщение, чтобы было по чему прыгать!");
-                return;
-            }
-
-            isGameActive = true;
-            gameBtn.classList.add('active');
-            messagesContainer.classList.add('game-active');
-            logoPopcorn.classList.add('show');
-            
-            // Задаем высоту игрового мира
-            const WORLD_HEIGHT = 2000;
-            const containerWidth = messagesContainer.offsetWidth;
-            const msgs = Array.from(messagesContainer.querySelectorAll('.message'));
-            
-            messagesContainer.style.height = `${WORLD_HEIGHT}px`;
-            platforms = [];
-
-            // Раскидываем сообщения по всей высоте случайным образом
-            msgs.forEach((msg, index) => {
-                // Высота платформы от 150 до 1800 (чтобы не на самом верху и не на самом дне)
-                const randomTop = 200 + (index * 150) + Math.random() * 100; 
-                const randomLeft = Math.random() * (containerWidth - msg.offsetWidth - 20) + 10;
-                
-                msg.style.position = 'absolute';
-                msg.style.top = `${WORLD_HEIGHT - randomTop}px`; 
-                msg.style.left = `${randomLeft}px`;
-                msg.style.margin = '0';
-                msg.style.width = `${msg.offsetWidth}px`;
-
-                // Сохраняем для физики (Y считаем от нижнего края!)
-                platforms.push({
-                    el: msg,
-                    x: randomLeft,
-                    y: randomTop, // Высота от низа
-                    width: msg.offsetWidth,
-                    height: msg.offsetHeight
-                });
-            });
-
-            frok.style.display = 'block';
-            frokPhysics.x = (containerWidth / 2) - 25;
-            frokPhysics.y = 100; // Лягушка появляется на высоте 100px от низа
-            frokPhysics.vx = 0;
-            frokPhysics.vy = 0;
-            frokPhysics.rotation = 0;
-
-            // МГНОВЕННО скроллим вниз, к лягушке
-            messagesContainer.scrollTop = WORLD_HEIGHT - messagesContainer.clientHeight;
-
-            cancelAnimationFrame(gameLoopId);
-            gameLoop();
-        
-            document.addEventListener('keydown', handleKeyDown);
-            document.addEventListener('keyup', handleKeyUp);
-            window.addEventListener('deviceorientation', handleTilt);
-        }
-        function stopGame() {
-            if (!isGameActive) return;
-            isGameActive = false;
-            gameBtn.classList.remove('active');
-            messagesContainer.classList.remove('game-active');
-            logoPopcorn.classList.remove('show');
-            
-            if (!document.hasFocus()) {
-                logoImg.src = 'logo_assets/logo_dance.gif';
-                logoHand.classList.add('show');
-            } else {
-                logoImg.src = 'logo_assets/logo_idle.gif';
-            }
-            
-            cancelAnimationFrame(gameLoopId);
-            if (frok) frok.style.display = 'none';
-            
-            messagesContainer.style.height = ''; 
-            
-            const msgs = messagesContainer.querySelectorAll('.message');
-            msgs.forEach(msg => {
-                msg.style.position = '';
-                msg.style.top = '';
-                msg.style.left = '';
-                msg.style.width = '';
-                msg.style.margin = '';
-            });
-
-            document.removeEventListener('keydown', handleKeyDown);
-            document.removeEventListener('keyup', handleKeyUp);
-            window.removeEventListener('deviceorientation', handleTilt);
-            
-            platforms = [];
-            messagesContainer.scrollTop = messagesContainer.scrollHeight; 
-        }
-        function handleKeyDown(e) {
-            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') keys.left = true;
-            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') keys.right = true;
-        }
-        function handleKeyUp(e) {
-            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') keys.left = false;
-            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') keys.right = false;
-        }
-        
-        function handleTilt(e) {
-            if (e.gamma !== null) frokPhysics.vx += e.gamma * 0.05;
-        }
-
-        function gameLoop() {
-            if (!isGameActive || !frok) return;
-
-            const WORLD_HEIGHT = 2000;
-            const frokSize = 50;
-            const containerWidth = messagesContainer.offsetWidth;
-
-            // Управление
-            if (keys.left) frokPhysics.vx -= 1.5;
-            if (keys.right) frokPhysics.vx += 1.5;
-            frokPhysics.vx *= 0.9;
-            
-            if (frokPhysics.vx > 10) frokPhysics.vx = 10;
-            if (frokPhysics.vx < -10) frokPhysics.vx = -10;
-
-            frokPhysics.x += frokPhysics.vx;
-            
-            // Гравитация
-            frokPhysics.vy -= frokPhysics.gravity;
-            frokPhysics.y += frokPhysics.vy;
-
-            // Границы по бокам
-            if (frokPhysics.x < 0) { frokPhysics.x = 0; frokPhysics.vx = 0; }
-            if (frokPhysics.x > containerWidth - frokSize) { frokPhysics.x = containerWidth - frokSize; frokPhysics.vx = 0; }
-
-            // --- КОЛЛИЗИИ ---
-            if (frokPhysics.vy < 0) { // Проверяем только когда падаем
-                platforms.forEach(p => {
-                    // Если ноги лягушки пересекают высоту платформы
-                    if (frokPhysics.y >= p.y && frokPhysics.y <= p.y + 20) {
-                        // И если по X они пересекаются
-                        if (frokPhysics.x + frokSize > p.x && frokPhysics.x < p.x + p.width) {
-                            frokPhysics.vy = frokPhysics.jumpPower; 
-                        }
-                    }
-                });
-            }
-
-            // Если упал ниже низа, возрождаем наверху
-            if (frokPhysics.y < -50) {
-                frokPhysics.y = WORLD_HEIGHT - 100;
-                frokPhysics.vy = 0;
-            }
-
-            // Сальтуха
-            if (frokPhysics.vy > 0) frokPhysics.rotation += 12;
-            else frokPhysics.rotation -= 3;
-
-            // Двигаем лягушку
-            frok.style.left = `${frokPhysics.x}px`;
-            frok.style.bottom = `${frokPhysics.y}px`;
-            frok.style.transform = `rotate(${frokPhysics.rotation}deg)`;
-
-            // --- КАМЕРА ---
-            // Нам нужно, чтобы лягушка всегда была в центре экрана по вертикали
-            // Вычисляем, какой scrollTop нужен
-            const targetScroll = (WORLD_HEIGHT - frokPhysics.y) - (messagesContainer.clientHeight / 2) + 25;
-            
-            // Применяем скролл (можно добавить плавность, если вместо = использовать += и делить разницу)
-            messagesContainer.scrollTop = targetScroll;
-
-            gameLoopId = requestAnimationFrame(gameLoop);
-        }
-        
-        if (gameBtn) {
-            gameBtn.addEventListener('click', () => {
-                if (isGameActive) stopGame();
-                else startGame();
-            });
-        }
-
 
         // --- ЛОГИКА ПОДСКАЗКИ ---
         function showTooltip(element, text) {
@@ -2070,12 +1873,7 @@
             
             renderChats(); 
             updateRightPanel();
-            
-            if (activeChatId === null) {
-                Array.from(messagesContainer.children).forEach(child => {
-                    if (child.id !== 'frokCharacter') child.remove();
-                });
-            }
+            messagesContainer.innerHTML = '';
         }
 
         function renderParticipantsList() {
@@ -2546,9 +2344,7 @@
             }
         }
         async function renderMessages() {
-            Array.from(messagesContainer.children).forEach(child => {
-                if (child.id !== 'frokCharacter') child.remove();
-            });
+            messagesContainer.innerHTML = '';
 
             if (activeChatId === null || !supabaseClient) return;
             
@@ -2682,15 +2478,6 @@
             attachmentName.textContent = file.name;
             attachmentPreview.style.display = 'flex';
             messageInput.focus(); 
-        }
-
-        // Функция обработки выбранного файла
-        function handleFileSelect(file) {
-            if (!file) return;
-            attachedFile = file;
-            attachmentName.textContent = file.name;
-            attachmentPreview.style.display = 'flex';
-            messageInput.focus(); // Ставим курсор в поле ввода, чтобы дописать текст
         }
 
         // Отмена прикрепления
