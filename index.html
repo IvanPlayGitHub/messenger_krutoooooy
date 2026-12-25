@@ -76,7 +76,6 @@
         .logo-wobble { animation: logoWobble 0.4s ease-in-out; }
         
         /* Фикс плавного разлетания платформ */
-        .messages-container.game-active .message { transition: left 0.8s var(--ease-out), top 0s; }
         
         /* --- ЛЕВАЯ ПАНЕЛЬ --- */
         .sidebar { width: 300px; display: flex; flex-direction: column; gap: 10px; transition: transform var(--transition-speed) var(--ease-out); z-index: 100; background-color: #f4f4f4; }
@@ -151,33 +150,12 @@
         
         /* --- КОНТЕЙНЕР СООБЩЕНИЙ И ИГРА --- */
         .messages-container { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; scroll-behavior: smooth; position: relative; overflow-x: hidden; }
-        .messages-container.game-active { overflow: hidden; }
         
-        .messages-container.game-active .message {
-            position: absolute;
-            margin: 0;
-            transition: left 0.8s cubic-bezier(0.25, 1, 0.5, 1);
-            box-shadow: 0 4px 0 black; 
-            z-index: 2;
-        }
-
         @keyframes slideInMessage { from { opacity: 0; transform: translateY(20px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
         .message { max-width: 70%; padding: 10px 15px; border: 2px solid black; border-radius: 15px; font-size: 16px; background: white; align-self: flex-start; display: flex; flex-direction: column; word-break: break-word; transition: background 0.3s, border-color 0.3s, color 0.3s; animation: slideInMessage 0.3s var(--ease-out) forwards; }
         .message.own { align-self: flex-end; background: #e0f7fa; }
         .message-sender { font-size: 12px; font-weight: bold; color: #666; margin-bottom: 3px; }
         .message.own .message-sender { text-align: right; color: #00796b; }
-        
-        #frokCharacter {
-            position: absolute;
-            width: 50px;
-            height: 50px;
-            bottom: -60px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 10;
-            display: none;
-            pointer-events: none;
-        }
         
         .input-area { display: flex; padding: 10px; gap: 10px; border-top: 2px solid transparent; z-index: 5; background: white; transition: background 0.3s; }
         .input-area input { flex: 1; padding: 15px; border: 3px solid black; border-radius: 15px; font-size: 16px; outline: none; width: 100%; transition: background 0.3s, border-color 0.3s, color 0.3s; }
@@ -185,9 +163,6 @@
         .input-area button { padding: 0 15px; border: 3px solid black; border-radius: 15px; background: white; font-weight: bold; cursor: pointer; font-size: 18px; transition: transform 0.2s var(--ease-bounce), background 0.3s, border-color 0.3s, color 0.3s; }
         .input-area button:hover { transform: scale(1.05); } 
         .input-area button:active { transform: scale(0.95); }
-
-        #gameBtn { font-size: 20px; padding: 0 15px; }
-        #gameBtn.active { background: #ffcccc; transform: scale(1.1); box-shadow: 0 0 10px red; }
 
         /* --- МОДАЛЬНОЕ ОКНО --- */
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.4); display: flex; justify-content: center; align-items: center; z-index: 1000; opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s ease; }
@@ -772,7 +747,6 @@
         button {
             transition: transform 0.18s var(--ease-bounce), box-shadow 0.25s var(--ease-out),
                         background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
-            will-change: transform;
         }
         button:hover { transform: translateY(-1px); }
         button:active { transform: translateY(1px) scale(0.97); }
@@ -796,8 +770,6 @@
 
         /* Модалки: размытие фона + пружина */
         .modal-overlay {
-            backdrop-filter: blur(3px);
-            -webkit-backdrop-filter: blur(3px);
             transition: opacity 0.3s ease, visibility 0.3s ease, backdrop-filter 0.3s ease;
         }
         .modal-content { transition: transform 0.4s var(--ease-bounce), opacity 0.3s ease; }
@@ -816,14 +788,6 @@
 
         /* Тулбары и меню прикреплений */
         #graffitiToolbar, .attachment-menu { animation: fadeInUp 0.35s var(--ease-bounce) both; }
-
-        /* Логотип — лёгкое «дыхание» в покое */
-        @keyframes logoBreath {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-3px) scale(1.03); }
-        }
-        .logo-container { animation: logoBreath 3.2s ease-in-out infinite; }
-        .logo-container:active { animation: none; }
 
         /* Скроллбары */
         ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -919,8 +883,6 @@
             visibility: hidden;
             pointer-events: none;
             background-color: rgba(0, 0, 0, 0);
-            backdrop-filter: blur(0px);
-            -webkit-backdrop-filter: blur(0px);
             transition:
                 opacity 0.35s ease,
                 background-color 0.35s ease,
@@ -932,8 +894,6 @@
             visibility: visible;
             pointer-events: auto;
             background-color: rgba(0, 0, 0, 0.92);
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
         }
         .fullscreen-content {
             transform: scale(0.82) translateY(18px);
@@ -989,10 +949,8 @@
         .pack-preview-item,
         .sticker-pack-item {
             filter:
-                drop-shadow(2.2px 0 0 #fff) drop-shadow(-2.2px 0 0 #fff)
-                drop-shadow(0 2.2px 0 #fff) drop-shadow(0 -2.2px 0 #fff)
-                drop-shadow(1.6px 1.6px 0 #fff) drop-shadow(-1.6px -1.6px 0 #fff)
-                drop-shadow(1.6px -1.6px 0 #fff) drop-shadow(-1.6px 1.6px 0 #fff)
+                drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff)
+                drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff)
                 drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3)) !important;
         }
 
@@ -1055,6 +1013,7 @@
         @media (max-width: 768px) {
             #radioPanel { left: 10px; bottom: 120px; padding: 8px 12px; font-size: 14px; }
         }
+        .messages-container { scroll-behavior: auto !important; }
     </style>
 </head>
 <body>
@@ -1178,7 +1137,6 @@
 	    </div>
 
             <div class="messages-container" id="messagesContainer" style="display: none;">
-                <img id="frokCharacter" src="frok.gif" alt="Frok">
             </div>
 
             <!-- Блок превью прикрепленного файла -->
@@ -1424,7 +1382,6 @@
 
     <script src="config.js"></script>
 
-    <script src="config.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     
     <script>
