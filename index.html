@@ -1058,7 +1058,117 @@
                 top: 80px;
             }
         }
+/* --- СЦЕНА ПОДКАСТА: СТОЛ И МИКРОФОНЫ --- */
+.podcast-stage {
+    position: relative;
+    height: 190px;
+    background: #f4f4f4;
+    overflow: hidden;
+    border-bottom: 2px solid #000;
+}
+.podcast-char {
+    position: absolute;
+    bottom: 60px;
+    width: 90px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 2;
+}
+#podcastChar1 { left: 40px; }
+#podcastChar2 { right: 40px; }
 
+.podcast-head {
+    position: relative;
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid #000;
+    background: #fff;
+}
+.podcast-head img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    display: block;
+}
+#podcastHat {
+    position: absolute;
+    top: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 34px;
+    pointer-events: none;
+    z-index: 3;
+}
+.podcast-body {
+    width: 80px;
+    height: 44px;
+    background: #1a1a1a;
+    border: 3px solid #000;
+    border-radius: 10px 10px 0 0;
+    margin-top: 4px;
+    position: relative;
+}
+.podcast-body::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 6px;
+    height: 22px;
+    background: #ff3b30;
+    border-radius: 2px;
+}
+#podcastChar2 .podcast-body::before { background: #00796b; }
+
+.podcast-table {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 60px;
+    background: #8b5a2b;
+    border-top: 4px solid #000;
+    z-index: 1;
+}
+.podcast-table::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 0;
+    right: 0;
+    height: 6px;
+    background: rgba(0,0,0,0.2);
+}
+.podcast-mic {
+    position: absolute;
+    bottom: 60px;
+    width: 8px;
+    height: 34px;
+    background: #333;
+    border-radius: 4px;
+    z-index: 3;
+}
+.podcast-mic::before {
+    content: '';
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #666;
+    border: 2px solid #000;
+    box-shadow: inset -3px -3px 0 rgba(0,0,0,0.25);
+}
+.podcast-mic.mic1 { left: 88px; }
+.podcast-mic.mic2 { right: 88px; }
+
+body.dark-mode .podcast-stage { background: #2a2a2a; border-color: #fff; }
+body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
     </style>
 </head>
 <body>
@@ -1426,38 +1536,35 @@
         <button id="radioToggleBtn">Выкл</button>
     </div>
 
-<!-- Окно подкаста -->
-<div id="podcastWindow" style="display:none; position:fixed; top:120px; left:120px; width:360px; background:#fff; border:3px solid #000; border-radius:15px; z-index:10007; box-shadow:0 8px 0 #000; flex-direction:column;">
-    <div id="podcastHeader" style="padding:8px 12px; border-bottom:2px solid #000; display:flex; justify-content:space-between; align-items:center; cursor:grab; font-weight:bold; background:#fdfdfd; border-radius:12px 12px 0 0;">
-        <span>🎙 Подкаст</span>
-        <button id="podcastCloseBtn" style="width:24px; height:24px; border-radius:50%; border:2px solid #000; background:red; color:#fff; font-weight:bold; cursor:pointer;">✕</button>
-    </div>
-    <div style="display:flex; gap:10px; padding:10px; justify-content:center; background:#f4f4f4;">
-        <!-- Первый персонаж: логотип в костюме -->
-        <div id="podcastChar1" style="position:relative; width:90px; height:110px; display:flex; flex-direction:column; align-items:center;">
-            <div style="position:relative; width:70px; height:70px; border-radius:50%; overflow:hidden; border:3px solid #000; background:#fff;">
-                <img src="logo_assets/logo_idle.gif" style="width:100%; height:100%; object-fit:contain;">
-            </div>
-            <div style="position:absolute; bottom:0; width:80px; height:40px; background:#1a1a1a; border:3px solid #000; border-radius:8px 8px 0 0; display:flex; justify-content:center; align-items:flex-start; padding-top:2px;">
-                <div style="width:8px; height:30px; background:#ff3b30; border-radius:2px;"></div>
-            </div>
+<div id="podcastHeader" style="padding:8px 12px; border-bottom:2px solid #000; display:flex; justify-content:space-between; align-items:center; cursor:grab; font-weight:bold; background:#fdfdfd; border-radius:12px 12px 0 0;">
+    <span>🎙 Подкаст</span>
+    <button id="podcastCloseBtn" style="width:24px; height:24px; border-radius:50%; border:2px solid #000; background:red; color:#fff; font-weight:bold; cursor:pointer;">✕</button>
+</div>
+
+<div class="podcast-stage">
+    <div class="podcast-char" id="podcastChar1">
+        <div class="podcast-head">
+            <img id="podcastImg1" src="logo_assets/logo_idle.gif" alt="Bot">
         </div>
-        <!-- Второй персонаж: логотип в костюме + случайный головной убор -->
-        <div id="podcastChar2" style="position:relative; width:90px; height:110px; display:flex; flex-direction:column; align-items:center;">
-            <div style="position:relative; width:70px; height:70px; border-radius:50%; overflow:hidden; border:3px solid #000; background:#fff;">
-                <img src="logo_assets/logo_idle.gif" style="width:100%; height:100%; object-fit:contain;">
-                <div id="podcastHat" style="position:absolute; top:-10px; left:50%; transform:translateX(-50%); font-size:34px;">🎩</div>
-            </div>
-            <div style="position:absolute; bottom:0; width:80px; height:40px; background:#1a1a1a; border:3px solid #000; border-radius:8px 8px 0 0; display:flex; justify-content:center; align-items:flex-start; padding-top:2px;">
-                <div style="width:8px; height:30px; background:#00796b; border-radius:2px;"></div>
-            </div>
+        <div class="podcast-body"></div>
+    </div>
+    <div class="podcast-char" id="podcastChar2">
+        <div class="podcast-head">
+            <img id="podcastImg2" src="logo_assets/logo_idle.gif" alt="Bot2">
+            <div id="podcastHat">🎩</div>
         </div>
+        <div class="podcast-body"></div>
     </div>
-    <div id="podcastDialog" style="padding:10px; min-height:80px; max-height:150px; overflow-y:auto; font-size:14px; font-weight:bold; line-height:1.4; background:#fff;"></div>
-    <div style="display:flex; gap:8px; padding:10px; border-top:2px solid #000;">
-        <button id="podcastStartBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#d0e8ff; font-weight:bold; cursor:pointer;">▶ Начать</button>
-        <button id="podcastStopBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;" disabled>⏹ Стоп</button>
-    </div>
+    <div class="podcast-mic mic1"></div>
+    <div class="podcast-mic mic2"></div>
+    <div class="podcast-table"></div>
+</div>
+
+<div id="podcastDialog" style="padding:10px; min-height:80px; max-height:150px; overflow-y:auto; font-size:14px; font-weight:bold; line-height:1.4; background:#fff;"></div>
+
+<div style="display:flex; gap:8px; padding:10px; border-top:2px solid #000;">
+    <button id="podcastPauseBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;">⏸ Пауза</button>
+    <button id="podcastStopBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;">⏹ Стоп</button>
 </div>
     <script src="config.js"></script>
 
@@ -5092,33 +5199,116 @@
             if (window.speechSynthesis) window.speechSynthesis.cancel();
         });
 
-        // --- ПОДКАСТ ---
+        // --- ПОДКАСТ + ЛИПСИНГ (ЕЖЕДНЕВНЫЙ) ---
         const funPodcastBtn = document.getElementById('funPodcastBtn');
         const podcastWindow = document.getElementById('podcastWindow');
         const podcastHeader = document.getElementById('podcastHeader');
         const podcastCloseBtn = document.getElementById('podcastCloseBtn');
         const podcastDialog = document.getElementById('podcastDialog');
-        const podcastStartBtn = document.getElementById('podcastStartBtn');
+        const podcastPauseBtn = document.getElementById('podcastPauseBtn');
         const podcastStopBtn = document.getElementById('podcastStopBtn');
         const podcastHat = document.getElementById('podcastHat');
 
-        let podcastActive = false;
-        let podcastAbort = false;
-        let podcastVoices = [];
+        const podcastCharImg1 = document.getElementById('podcastImg1');
+        const podcastCharImg2 = document.getElementById('podcastImg2');
 
-        const HATS = ['🎩', '🧢', '👑', '🎓', '🪖', '👒', '⛑️'];
+        let podcastActive = false;
+        let podcastPaused = false;
+        let podcastAbort = false;
+        let podcastRunToken = 0;
+        let podcastVoices = [];
+        let podcastTimerToMidnight = null;
+        let podcastPreloaded = null;
+
+        const HATS = ['🎩','🧢','👑','🎓','🪖','👒','⛑️'];
+
         const TOPICS = [
-            'почему коты лучше собак',
-            'смысл жизни',
-            'что будет, если Луна упадёт на Землю',
-            'почему понедельник тяжёлый',
-            'как приготовить идеальный бутерброд',
-            'зачем нужны носки',
-            'что делает лягушка ночью',
-            'почему небо голубое',
-            'как стать миллионером за 5 минут',
-            'почему мы видим сны'
+            'почему коты лучше собак','смысл жизни','что будет, если Луна упадёт на Землю',
+            'почему понедельник тяжёлый','как приготовить идеальный бутерброд','зачем нужны носки',
+            'что делает лягушка ночью','почему небо голубое','как стать миллионером за пять минут',
+            'почему мы видим сны','можно ли жить на Марсе','почему падает интернет',
+            'кто придумал слово «ладно»','почему чай вкуснее с печеньем','что было бы, если бы у людей были хвосты',
+            'почему зебра полосатая','как работает Wi-Fi','почему кофе бодрит',
+            'зачем птицам крылья, если есть самолёты','что такое время'
         ];
+
+        const FACTS = [
+            'коты спят по шестнадцать часов в сутки','Луна удаляется от Земли на три и восемь сантиметра в год',
+            'у осьминога три сердца','мёд никогда не портится','банан — это ягода',
+            'шимпанзе запоминают лица','вода покрывает семьдесят один процент Земли',
+            'страусы не умеют летать','колибри летают назад','у слона отличная память',
+            'пингвины дарят друг другу камни','утконосы чувствуют электричество',
+            'у жирафа и человека одинаковое число шейных позвонков','кофеин действует как мягкий стимулятор'
+        ];
+
+        const DIALOG_TEMPLATES = [
+            [
+                { s:'A', t:'Привет. Сегодня поговорим про {topic}.' },
+                { s:'B', t:'О, отличная тема! Я как раз об этом думал.' },
+                { s:'A', t:'Знаешь, что {fact1}?' },
+                { s:'B', t:'Серьёзно? А я слышал, что {fact2}.' },
+                { s:'A', t:'Вот это поворот. Ну что, продолжим?' },
+                { s:'B', t:'Конечно, ведь {topic} — это важно.' }
+            ],
+            [
+                { s:'A', t:'Слушай, а что ты думаешь про {topic}?' },
+                { s:'B', t:'Думаю, это интереснее, чем кажется.' },
+                { s:'A', t:'Кстати, {fact1}.' },
+                { s:'B', t:'Не знал. А вот {fact2} — вообще неожиданно.' },
+                { s:'A', t:'Да, мир полон сюрпризов.' },
+                { s:'B', t:'Согласен. Давай обсудим {topic} подробнее.' }
+            ],
+            [
+                { s:'A', t:'Ну что, поговорим про {topic}?' },
+                { s:'B', t:'Давай. Только я сразу скажу: {fact1}.' },
+                { s:'A', t:'Хм, а вот {fact2} — это уже интересно.' },
+                { s:'B', t:'Вот видишь! А ты сомневался.' },
+                { s:'A', t:'Ладно, убедил. {topic} — тема непростая.' },
+                { s:'B', t:'Именно поэтому о ней и стоит говорить.' }
+            ],
+            [
+                { s:'A', t:'Начнём с простого: {topic}.' },
+                { s:'B', t:'О, я об этом знаю кое-что. {fact1}.' },
+                { s:'A', t:'А я слышал, {fact2}.' },
+                { s:'B', t:'Интересно. А что ещё?' },
+                { s:'A', t:'Ну, на этом пока всё.' },
+                { s:'B', t:'Тогда продолжим в следующий раз.' }
+            ]
+        ];
+
+        function hashStr(s) {
+            let h = 2166136261 >>> 0;
+            for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return h >>> 0;
+        }
+        function mulberry32(a) {
+            return function() {
+                a |= 0; a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        function getDateKey(offsetDays = 0) {
+            const d = new Date();
+            d.setDate(d.getDate() + offsetDays);
+            const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0');
+            return `${y}-${m}-${dd}`;
+        }
+
+        function seededPodcast(dateKey) {
+            const rand = mulberry32(hashStr(dateKey));
+            const topic = TOPICS[Math.floor(rand() * TOPICS.length)];
+            const tmpl = DIALOG_TEMPLATES[Math.floor(rand() * DIALOG_TEMPLATES.length)];
+            const fact1 = FACTS[Math.floor(rand() * FACTS.length)];
+            const fact2 = FACTS[Math.floor(rand() * FACTS.length)];
+            const lines = tmpl.map(l => ({
+                speaker: l.s,
+                text: l.t.replace(/\{topic\}/g, topic).replace(/\{fact1\}/g, fact1).replace(/\{fact2\}/g, fact2)
+            }));
+            return { dateKey, topic, lines };
+        }
 
         function pickRandomHat() {
             podcastHat.textContent = HATS[Math.floor(Math.random() * HATS.length)];
@@ -5129,86 +5319,42 @@
             const voices = speechSynthesis.getVoices();
             const ru = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
             const male = ru.find(v => /pavel|yuri|dmitry|male|maxim/i.test(v.name)) || ru[0];
-            const female = ru.find(v => /alena|jane|masha|oksana|irina|elena|female/i.test(v.name)) || ru[ru.length - 1] || ru[0];
+            const female = ru.find(v => /alena|jane|masha|oksana|irina|elena|female/i.test(v.name)) || ru[ru.length-1] || ru[0];
             podcastVoices = [male, female];
         }
-
         if (window.speechSynthesis) {
             loadPodcastVoices();
             speechSynthesis.onvoiceschanged = loadPodcastVoices;
         }
 
-        function speakPodcastLine(text, isSecond) {
-            return new Promise((resolve) => {
-                if (!window.speechSynthesis || !text || podcastAbort) { resolve(); return; }
+        /* ЛИПСИНГ */
+        const LIP_MAP = {
+            'у':1,'ю':1,'э':2,'е':2,'а':3,'я':3,'о':4,'ё':4,'б':5,'ф':5,
+            'д':6,'ж':6,'з':6,'с':6,'ц':6,'г':7,'и':7,'к':7,'л':7,'н':7,'р':7,'т':7,'х':7,'ш':7,'щ':7
+        };
+        const PODCAST_IDLE_SRC = 'logo_assets/logo_idle.gif';
+        function setLipFrame(imgEl, frame) { if (imgEl) imgEl.src = `logo_assets/lip_${frame}.png`; }
+        function resetLip(imgEl) { if (imgEl) imgEl.src = PODCAST_IDLE_SRC; }
 
-                const imgEl = isSecond ? podcastCharImg2 : podcastCharImg1;
-                // Запускаем липсинг для того персонажа, который говорит
-                const stopLip = startLipSync(imgEl, text);
-
-                const u = new SpeechSynthesisUtterance(text);
-                u.lang = 'ru-RU';
-                u.rate = isSecond ? 1.05 : 0.95;
-                u.pitch = isSecond ? 1.35 : 0.7;
-                const voice = podcastVoices[isSecond ? 1 : 0];
-                if (voice) u.voice = voice;
-
-                u.onend = () => {
-                    stopLip();
-                    resolve();
-                };
-                u.onerror = () => {
-                    stopLip();
-                    resolve();
-                };
-                speechSynthesis.speak(u);
-            });
-        }
-
-        async function generatePodcastDialog() {
-            const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
-            const prompt = `Придумай короткий смешной диалог из 4 реплик на русском языке между двумя персонажами: Бот (серьёзный) и Бот2 (весёлый). Тема: "${topic}". Формат строго такой: каждая реплика с новой строки, начинается с "Бот:" или "Бот2:". Без лишних пояснений.`;
-
-            // Пробуем Pollinations
-            try {
-                const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`);
-                if (res.ok) {
-                    const text = await res.text();
-                    if (text && text.includes(':')) return text;
+        function startLipSync(imgEl, text) {
+            if (!imgEl || !text) return () => {};
+            let stopped = false;
+            const words = text.split(/\s+/).filter(Boolean);
+            const frames = [1,2,3,4,5,6,7];
+            const id = setInterval(() => {
+                if (stopped) return;
+                const w = words[Math.floor(Math.random() * words.length)] || '';
+                const ch = w[Math.floor(Math.random() * w.length)] || '';
+                const low = ch.toLowerCase();
+                let f = LIP_MAP[low];
+                if (!f) {
+                    if (['ы','ь','ъ'].includes(low)) f = 2;
+                    else if (['в','й','м','п','ч'].includes(low)) f = 7;
+                    else f = frames[Math.floor(Math.random() * frames.length)];
                 }
-            } catch (e) { /* ignore */ }
-
-            // Резервный вариант — FreeAIXYZ
-            try {
-                const res2 = await fetch('https://freeaixyz4all.vercel.app/api/chat/completions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model: 'gpt-4o-mini',
-                        messages: [{ role: 'user', content: prompt }]
-                    })
-                });
-                if (res2.ok) {
-                    const data = await res2.json();
-                    return data.choices?.[0]?.message?.content || '';
-                }
-            } catch (e) { /* ignore */ }
-
-            // Если ничего не сработало — локальный запасной диалог
-            return `Бот: Привет. Ты слышал про "${topic}"?\nБот2: Слышал! И знаешь что? Это полный бред.\nБот: Почему?\nБот2: Потому что я так сказал.`;
-        }
-
-        function parseDialog(text) {
-            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-            const result = [];
-            for (const line of lines) {
-                const match = line.match(/^Бот2?\s*[:：]\s*(.+)/i);
-                if (match) {
-                    const isSecond = /^Бот2/i.test(line);
-                    result.push({ text: match[1], isSecond });
-                }
-            }
-            return result;
+                setLipFrame(imgEl, f);
+            }, 110);
+            return () => { stopped = true; clearInterval(id); resetLip(imgEl); };
         }
 
         function addPodcastLine(speaker, text) {
@@ -5219,172 +5365,138 @@
             podcastDialog.scrollTop = podcastDialog.scrollHeight;
         }
 
-        async function startPodcast() {
-            if (podcastActive) return;
-            podcastActive = true;
-            podcastAbort = false;
-            podcastStartBtn.disabled = true;
-            podcastStopBtn.disabled = false;
-            podcastDialog.innerHTML = '';
-            pickRandomHat();
-
-            // Если радио включено — выключаем
-            if (isRadioOn) {
-                isRadioOn = false;
-                stopRadioAnnouncements();
-                updateRadioUI();
-            }
-
-            addPodcastLine('Система', 'Генерируем диалог...');
-            const rawDialog = await generatePodcastDialog();
-            const dialog = parseDialog(rawDialog);
-
-            if (dialog.length === 0) {
-                addPodcastLine('Система', 'Не удалось получить диалог. Попробуйте ещё раз.');
-                podcastActive = false;
-                podcastStartBtn.disabled = false;
-                podcastStopBtn.disabled = true;
-                return;
-            }
-
-            podcastDialog.innerHTML = '';
-
-            for (const line of dialog) {
-                if (podcastAbort) break;
-                const speaker = line.isSecond ? 'Бот2' : 'Бот';
-                addPodcastLine(speaker, line.text);
-                await speakPodcastLine(line.text, line.isSecond);
-            }
-
-            podcastActive = false;
-            podcastStartBtn.disabled = false;
-            podcastStopBtn.disabled = true;
+        function speakPodcastLine(text, isSecond) {
+            return new Promise(resolve => {
+                if (!window.speechSynthesis || !text || podcastAbort) { resolve(); return; }
+                const imgEl = isSecond ? podcastCharImg2 : podcastCharImg1;
+                const stopLip = startLipSync(imgEl, text);
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'ru-RU';
+                u.rate = isSecond ? 1.05 : 0.95;
+                u.pitch = isSecond ? 1.35 : 0.7;
+                const v = podcastVoices[isSecond ? 1 : 0];
+                if (v) u.voice = v;
+                u.onend = () => { stopLip(); resolve(); };
+                u.onerror = () => { stopLip(); resolve(); };
+                speechSynthesis.speak(u);
+            });
         }
 
-        function stopPodcast() {
+        async function startPodcastSession(session) {
+            podcastRunToken++;
+            const token = podcastRunToken;
+            podcastAbort = false;
+            podcastPaused = false;
+            podcastActive = true;
+            podcastPauseBtn.textContent = '⏸ Пауза';
+            podcastDialog.innerHTML = '';
+            pickRandomHat();
+            resetLip(podcastCharImg1);
+            resetLip(podcastCharImg2);
+
+            // Пока идёт текущий — заранее генерируем следующий
+            podcastPreloaded = seededPodcast(getDateKey(1));
+
+            for (const line of session.lines) {
+                if (podcastAbort || token !== podcastRunToken) return;
+                while (podcastPaused && !podcastAbort && token === podcastRunToken) {
+                    await new Promise(r => setTimeout(r, 150));
+                }
+                if (podcastAbort || token !== podcastRunToken) return;
+
+                const isSecond = line.speaker === 'B';
+                addPodcastLine(isSecond ? 'Бот2' : 'Бот', line.text);
+                await speakPodcastLine(line.text, isSecond);
+            }
+
+            if (token !== podcastRunToken) return;
+            podcastActive = false;
+            podcastPauseBtn.textContent = '⏸ Пауза';
+        }
+
+        function stopPodcast(abort = true) {
             podcastAbort = true;
             podcastActive = false;
+            podcastPaused = false;
             if (window.speechSynthesis) speechSynthesis.cancel();
             resetLip(podcastCharImg1);
             resetLip(podcastCharImg2);
-            podcastStartBtn.disabled = false;
-            podcastStopBtn.disabled = true;
+            podcastPauseBtn.textContent = '⏸ Пауза';
         }
+
+        function togglePodcastPause() {
+            if (!podcastActive) return;
+            podcastPaused = !podcastPaused;
+            if (window.speechSynthesis) {
+                if (podcastPaused) speechSynthesis.pause();
+                else speechSynthesis.resume();
+            }
+            podcastPauseBtn.textContent = podcastPaused ? '▶ Продолжить' : '⏸ Пауза';
+        }
+
+        podcastPauseBtn.addEventListener('click', togglePodcastPause);
+        podcastStopBtn.addEventListener('click', () => stopPodcast(true));
+
+        podcastCloseBtn.addEventListener('click', () => {
+            // Закрытие только скрывает окно, подкаст продолжает идти
+            podcastWindow.style.display = 'none';
+        });
 
         funPodcastBtn.addEventListener('click', () => {
             funMenu.style.display = 'none';
             podcastWindow.style.display = 'flex';
-            pickRandomHat();
         });
 
-        podcastCloseBtn.addEventListener('click', () => {
-            stopPodcast();
-            podcastWindow.style.display = 'none';
-        });
-
-        podcastStartBtn.addEventListener('click', startPodcast);
-        podcastStopBtn.addEventListener('click', stopPodcast);
-
-        // Перетаскивание окна подкаста
-        (function makeDraggable() {
-            let isDragging = false, startX, startY, origX, origY;
-            podcastHeader.addEventListener('mousedown', (e) => {
+        // Перетаскивание окна
+        (function makePodcastDraggable() {
+            let dragging = false, sx, sy, ox, oy;
+            podcastHeader.addEventListener('mousedown', e => {
                 if (e.target.closest('button')) return;
-                isDragging = true;
-                startX = e.clientX;
-                startY = e.clientY;
-                const rect = podcastWindow.getBoundingClientRect();
-                origX = rect.left;
-                origY = rect.top;
+                dragging = true;
+                sx = e.clientX; sy = e.clientY;
+                const r = podcastWindow.getBoundingClientRect();
+                ox = r.left; oy = r.top;
                 podcastHeader.style.cursor = 'grabbing';
             });
-            document.addEventListener('mousemove', (e) => {
-                if (!isDragging) return;
-                const dx = e.clientX - startX;
-                const dy = e.clientY - startY;
-                podcastWindow.style.left = `${Math.max(0, origX + dx)}px`;
-                podcastWindow.style.top = `${Math.max(0, origY + dy)}px`;
+            document.addEventListener('mousemove', e => {
+                if (!dragging) return;
+                podcastWindow.style.left = Math.max(0, ox + e.clientX - sx) + 'px';
+                podcastWindow.style.top = Math.max(0, oy + e.clientY - sy) + 'px';
             });
             document.addEventListener('mouseup', () => {
-                isDragging = false;
+                dragging = false;
                 podcastHeader.style.cursor = 'grab';
             });
         })();
 
-        // --- ЛИПСИНГ ПЕРСОНАЖЕЙ ПОДКАСТА ---
-        const LIP_MAP = {
-            'у':1,'ю':1,
-            'э':2,'е':2,
-            'а':3,'я':3,
-            'о':4,'ё':4,
-            'б':5,'ф':5,
-            'д':6,'ж':6,'з':6,'с':6,'ц':6,
-            'г':7,'и':7,'к':7,'л':7,'н':7,'р':7,'т':7,'х':7,'ш':7,'щ':7
-        };
-
-        // Картинки персонажей (берём из HTML-структуры окна подкаста)
-        const podcastCharImg1 = document.querySelector('#podcastChar1 img');
-        const podcastCharImg2 = document.querySelector('#podcastChar2 img');
-        const PODCAST_IDLE_SRC = 'logo_assets/logo_idle.gif';
-
-        function setLipFrame(imgEl, frame) {
-            if (!imgEl) return;
-            imgEl.src = `logo_assets/lip_${frame}.png`;
+        // Ежедневный запуск
+        function schedulePodcastMidnight() {
+            clearTimeout(podcastTimerToMidnight);
+            const now = new Date();
+            const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+            const delay = Math.max(1000, next - now);
+            podcastTimerToMidnight = setTimeout(() => {
+                const key = getDateKey(0);
+                const session = (podcastPreloaded && podcastPreloaded.dateKey === key)
+                    ? podcastPreloaded
+                    : seededPodcast(key);
+                podcastWindow.style.display = 'flex';
+                startPodcastSession(session);
+                schedulePodcastMidnight();
+            }, delay);
         }
 
-        function resetLip(imgEl) {
-            if (!imgEl) return;
-            imgEl.src = PODCAST_IDLE_SRC;
+        function initPodcast() {
+            const todayKey = getDateKey(0);
+            const today = seededPodcast(todayKey);
+            podcastPreloaded = seededPodcast(getDateKey(1));
+            podcastWindow.style.display = 'flex';
+            startPodcastSession(today);
+            schedulePodcastMidnight();
         }
 
-        /**
-         * Запускает липсинг для изображения во время произнесения текста.
-         * Возвращает функцию остановки.
-         */
-        function startLipSync(imgEl, text) {
-            if (!imgEl || !text) return () => {};
-
-            let stopped = false;
-            let currentFrame = 0;
-            const words = text.split(/\s+/).filter(Boolean);
-
-            // 1. Основной режим: onboundary (если поддерживается браузером)
-            //    Мы будем переключать кадр на каждой границе слова.
-            //    Но поскольку speakPodcastLine управляет utterance, проще
-            //    синхронизировать через свой таймер, который периодически
-            //    меняет кадр в соответствии с прогрессом.
-
-            // 2. Универсальный fallback: таймер, который с частотой ~120мс
-            //    случайно выбирает букву из текста и ставит соответствующий кадр.
-            //    Это даёт «живой» эффект, даже если onboundary не работает.
-
-            const frames = [1,2,3,4,5,6,7];
-            const interval = 110; // мс между сменами кадра
-
-            const id = setInterval(() => {
-                if (stopped) return;
-                // Берём случайное слово из текста (приблизительно)
-                const word = words[Math.floor(Math.random() * words.length)] || '';
-                // Берём случайную букву из слова
-                const ch = word[Math.floor(Math.random() * word.length)] || '';
-                const lower = ch.toLowerCase();
-                let frame = LIP_MAP[lower];
-                if (!frame) {
-                    // Непокрытые буквы: ы, ь, ъ -> кадр 2 (нейтральный гласный)
-                    //                    в, й, м, п, ч -> кадр 7 (нейтральный согласный)
-                    if (['ы','ь','ъ'].includes(lower)) frame = 2;
-                    else if (['в','й','м','п','ч'].includes(lower)) frame = 7;
-                    else frame = frames[Math.floor(Math.random() * frames.length)];
-                }
-                setLipFrame(imgEl, frame);
-            }, interval);
-
-            return function stop() {
-                stopped = true;
-                clearInterval(id);
-                resetLip(imgEl);
-            };
-        }
+        // Запуск при загрузке страницы (один раз)
+        setTimeout(initPodcast, 800);
 
         setupGlobalRealtime();
     </script>
