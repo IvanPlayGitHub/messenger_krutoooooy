@@ -1171,6 +1171,26 @@
 body.dark-mode .podcast-stage { background: #2a2a2a; border-color: #fff; }
 body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
 
+        #podcastDialog {
+            padding: 8px 10px;
+            min-height: 70px;
+            max-height: 120px;
+            overflow-y: auto;
+            font-size: 11px;
+            line-height: 1.35;
+            font-weight: bold;
+            background: #fff;
+        }
+        #podcastDialog .podcast-line {
+            margin-bottom: 3px;
+            padding: 3px 5px;
+            border-radius: 6px;
+            background: #f4f4f4;
+            border-left: 3px solid #00796b;
+        }
+        body.dark-mode #podcastDialog { background: #1a1a1a; color: #fff; }
+        body.dark-mode #podcastDialog .podcast-line { background: #2a2a2a; }
+
     </style>
 </head>
 <body>
@@ -1566,11 +1586,6 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
     </div>
 
     <div id="podcastDialog" style="padding:10px; min-height:80px; max-height:150px; overflow-y:auto; font-size:14px; font-weight:bold; line-height:1.4; background:#fff;"></div>
-
-    <div style="display:flex; gap:8px; padding:10px; border-top:2px solid #000;">
-        <button id="podcastPauseBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;">⏸ Пауза</button>
-        <button id="podcastStopBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;">⏹ Стоп</button>
-    </div>
 </div>
     <script src="config.js"></script>
 
@@ -5205,81 +5220,37 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
             if (window.speechSynthesis) window.speechSynthesis.cancel();
         });
 
-        // --- ПОДКАСТ + ЛИПСИНГ (ЕЖЕДНЕВНЫЙ) ---
+        // --- ПОДКАСТ (ИИ + ЕЖЕДНЕВНЫЙ + ФОНОВЫЙ) ---
         const funPodcastBtn = document.getElementById('funPodcastBtn');
         const podcastWindow = document.getElementById('podcastWindow');
         const podcastHeader = document.getElementById('podcastHeader');
         const podcastCloseBtn = document.getElementById('podcastCloseBtn');
         const podcastDialog = document.getElementById('podcastDialog');
-        const podcastPauseBtn = document.getElementById('podcastPauseBtn');
-        const podcastStopBtn = document.getElementById('podcastStopBtn');
         const podcastHat = document.getElementById('podcastHat');
-
         const podcastCharImg1 = document.getElementById('podcastImg1');
         const podcastCharImg2 = document.getElementById('podcastImg2');
 
+        let podcastSession = null;
         let podcastActive = false;
-        let podcastPaused = false;
         let podcastAbort = false;
         let podcastRunToken = 0;
         let podcastVoices = [];
         let podcastTimerToMidnight = null;
         let podcastPreloaded = null;
+        let podcastNeedsGesture = false;
 
         const HATS = ['🎩','🧢','👑','🎓','🪖','👒','⛑️'];
 
-        const TOPICS = [
+        const FALLBACK_TOPICS = [
             'почему коты лучше собак','смысл жизни','что будет, если Луна упадёт на Землю',
             'почему понедельник тяжёлый','как приготовить идеальный бутерброд','зачем нужны носки',
             'что делает лягушка ночью','почему небо голубое','как стать миллионером за пять минут',
-            'почему мы видим сны','можно ли жить на Марсе','почему падает интернет',
-            'кто придумал слово «ладно»','почему чай вкуснее с печеньем','что было бы, если бы у людей были хвосты',
-            'почему зебра полосатая','как работает Wi-Fi','почему кофе бодрит',
-            'зачем птицам крылья, если есть самолёты','что такое время'
+            'почему мы видим сны','можно ли жить на Марсе','почему падает интернет'
         ];
-
-        const FACTS = [
-            'коты спят по шестнадцать часов в сутки','Луна удаляется от Земли на три и восемь сантиметра в год',
-            'у осьминога три сердца','мёд никогда не портится','банан — это ягода',
-            'шимпанзе запоминают лица','вода покрывает семьдесят один процент Земли',
-            'страусы не умеют летать','колибри летают назад','у слона отличная память',
-            'пингвины дарят друг другу камни','утконосы чувствуют электричество',
-            'у жирафа и человека одинаковое число шейных позвонков','кофеин действует как мягкий стимулятор'
-        ];
-
-        const DIALOG_TEMPLATES = [
-            [
-                { s:'A', t:'Привет. Сегодня поговорим про {topic}.' },
-                { s:'B', t:'О, отличная тема! Я как раз об этом думал.' },
-                { s:'A', t:'Знаешь, что {fact1}?' },
-                { s:'B', t:'Серьёзно? А я слышал, что {fact2}.' },
-                { s:'A', t:'Вот это поворот. Ну что, продолжим?' },
-                { s:'B', t:'Конечно, ведь {topic} — это важно.' }
-            ],
-            [
-                { s:'A', t:'Слушай, а что ты думаешь про {topic}?' },
-                { s:'B', t:'Думаю, это интереснее, чем кажется.' },
-                { s:'A', t:'Кстати, {fact1}.' },
-                { s:'B', t:'Не знал. А вот {fact2} — вообще неожиданно.' },
-                { s:'A', t:'Да, мир полон сюрпризов.' },
-                { s:'B', t:'Согласен. Давай обсудим {topic} подробнее.' }
-            ],
-            [
-                { s:'A', t:'Ну что, поговорим про {topic}?' },
-                { s:'B', t:'Давай. Только я сразу скажу: {fact1}.' },
-                { s:'A', t:'Хм, а вот {fact2} — это уже интересно.' },
-                { s:'B', t:'Вот видишь! А ты сомневался.' },
-                { s:'A', t:'Ладно, убедил. {topic} — тема непростая.' },
-                { s:'B', t:'Именно поэтому о ней и стоит говорить.' }
-            ],
-            [
-                { s:'A', t:'Начнём с простого: {topic}.' },
-                { s:'B', t:'О, я об этом знаю кое-что. {fact1}.' },
-                { s:'A', t:'А я слышал, {fact2}.' },
-                { s:'B', t:'Интересно. А что ещё?' },
-                { s:'A', t:'Ну, на этом пока всё.' },
-                { s:'B', t:'Тогда продолжим в следующий раз.' }
-            ]
+        const FALLBACK_FACTS = [
+            'коты спят по шестнадцать часов в сутки','у осьминога три сердца','мёд никогда не портится',
+            'банан — это ягода','вода покрывает семьдесят один процент Земли','страусы не умеют летать',
+            'колибри летают назад','у слона отличная память','пингвины дарят друг другу камни'
         ];
 
         function hashStr(s) {
@@ -5295,25 +5266,127 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
                 return ((t ^ t >>> 14) >>> 0) / 4294967296;
             };
         }
-
         function getDateKey(offsetDays = 0) {
             const d = new Date();
             d.setDate(d.getDate() + offsetDays);
-            const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0');
-            return `${y}-${m}-${dd}`;
+            return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
         }
 
-        function seededPodcast(dateKey) {
-            const rand = mulberry32(hashStr(dateKey));
-            const topic = TOPICS[Math.floor(rand() * TOPICS.length)];
-            const tmpl = DIALOG_TEMPLATES[Math.floor(rand() * DIALOG_TEMPLATES.length)];
-            const fact1 = FACTS[Math.floor(rand() * FACTS.length)];
-            const fact2 = FACTS[Math.floor(rand() * FACTS.length)];
-            const lines = tmpl.map(l => ({
-                speaker: l.s,
-                text: l.t.replace(/\{topic\}/g, topic).replace(/\{fact1\}/g, fact1).replace(/\{fact2\}/g, fact2)
-            }));
+        async function aiGenerate(prompt, seed) {
+            // 1) Pollinations (OpenAI-совместимый)
+            try {
+                const res = await fetch('https://text.pollinations.ai/openai', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'openai',
+                        messages: [{ role: 'user', content: prompt }],
+                        seed: seed
+                    })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    const text = (data.choices?.[0]?.message?.content || '').trim();
+                    if (text) return text;
+                }
+            } catch (e) {}
+            // 2) FreeAIXYZ fallback
+            try {
+                const res2 = await fetch('https://freeaixyz4all.vercel.app/api/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'gpt-4o-mini',
+                        messages: [{ role: 'user', content: prompt }]
+                    })
+                });
+                if (res2.ok) {
+                    const data = await res2.json();
+                    const text = (data.choices?.[0]?.message?.content || '').trim();
+                    if (text) return text;
+                }
+            } catch (e) {}
+            return '';
+        }
+
+        async function generatePodcastSession(dateKey) {
+            const seed = hashStr(dateKey);
+
+            // Генерируем тему через ИИ
+            const topicPrompt = `Придумай одну короткую смешную необычную тему для подкаста на русском языке (2-6 слов). Ответь только темой, без кавычек и пояснений. Вариация: ${seed % 1000}.`;
+            let topic = (await aiGenerate(topicPrompt, seed)).replace(/^["'«»\s]+|["'«»\s]+$/g, '').trim();
+            if (!topic || topic.length > 120) {
+                topic = FALLBACK_TOPICS[seed % FALLBACK_TOPICS.length];
+            }
+
+            // Генерируем диалог через ИИ
+            const dialogPrompt = `Придумай смешной короткий диалог (6 реплик) на русском языке между двумя ботами: "Бот" (серьёзный, чуть ворчливый) и "Бот2" (весёлый, энергичный) на тему "${topic}". Формат строго: каждая реплика с новой строки, начинается с "Бот:" или "Бот2:". Без пояснений и без вступления. Вариация: ${seed % 1000}.`;
+            const dialogText = await aiGenerate(dialogPrompt, seed + 1);
+            let lines = parseDialog(dialogText);
+
+            if (lines.length < 2) {
+                // Локальный fallback, если ИИ не ответил
+                const rand = mulberry32(seed);
+                const f1 = FALLBACK_FACTS[Math.floor(rand() * FALLBACK_FACTS.length)];
+                const f2 = FALLBACK_FACTS[Math.floor(rand() * FALLBACK_FACTS.length)];
+                lines = [
+                    { s: 'A', t: `Привет. Сегодня поговорим про ${topic}.` },
+                    { s: 'B', t: 'О, отличная тема!' },
+                    { s: 'A', t: `Знаешь, что ${f1}?` },
+                    { s: 'B', t: `А я слышал, что ${f2}.` },
+                    { s: 'A', t: 'Вот это поворот.' },
+                    { s: 'B', t: 'Да, мир полон сюрпризов.' }
+                ];
+            }
+
             return { dateKey, topic, lines };
+        }
+
+        function parseDialog(text) {
+            const out = [];
+            text.split('\n').forEach(line => {
+                const m = line.match(/^\s*Бот2?\s*[:：]\s*(.+)/i);
+                if (m) {
+                    out.push({ s: /^\s*Бот2/i.test(line) ? 'B' : 'A', t: m[1].trim() });
+                }
+            });
+            return out;
+        }
+
+        async function fetchSessionFromSupabase(dateKey) {
+            if (!supabaseClient) return null;
+            try {
+                const { data, error } = await supabaseClient.from('podcast_daily')
+                    .select('*').eq('date_key', dateKey).maybeSingle();
+                if (error || !data) return null;
+                return { dateKey, topic: data.topic, lines: data.lines };
+            } catch (e) { return null; }
+        }
+
+        async function saveSessionToSupabase(session) {
+            if (!supabaseClient) return;
+            try {
+                await supabaseClient.from('podcast_daily').insert({
+                    date_key: session.dateKey,
+                    topic: session.topic,
+                    lines: session.lines
+                }).select();
+            } catch (e) {}
+        }
+
+        async function getOrGenerateSession(dateKey) {
+            let session = await fetchSessionFromSupabase(dateKey);
+            if (session) return session;
+
+            try {
+                const cached = localStorage.getItem('podcast_daily_' + dateKey);
+                if (cached) return JSON.parse(cached);
+            } catch (e) {}
+
+            session = await generatePodcastSession(dateKey);
+            await saveSessionToSupabase(session);
+            try { localStorage.setItem('podcast_daily_' + dateKey, JSON.stringify(session)); } catch (e) {}
+            return session;
         }
 
         function pickRandomHat() {
@@ -5371,9 +5444,9 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
             podcastDialog.scrollTop = podcastDialog.scrollHeight;
         }
 
-        function speakPodcastLine(text, isSecond) {
+        function speakPodcastLine(text, isSecond, token) {
             return new Promise(resolve => {
-                if (!window.speechSynthesis || !text || podcastAbort) { resolve(); return; }
+                if (!window.speechSynthesis || !text || podcastAbort || token !== podcastRunToken) { resolve(); return; }
                 const imgEl = isSecond ? podcastCharImg2 : podcastCharImg1;
                 const stopLip = startLipSync(imgEl, text);
                 const u = new SpeechSynthesisUtterance(text);
@@ -5382,78 +5455,114 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
                 u.pitch = isSecond ? 1.35 : 0.7;
                 const v = podcastVoices[isSecond ? 1 : 0];
                 if (v) u.voice = v;
+
+                let started = false;
+                u.onstart = () => { started = true; };
                 u.onend = () => { stopLip(); resolve(); };
                 u.onerror = () => { stopLip(); resolve(); };
                 speechSynthesis.speak(u);
+
+                // Автоплей может быть заблокирован без жеста
+                setTimeout(() => {
+                    if (!started && !podcastAbort && token === podcastRunToken) {
+                        podcastNeedsGesture = true;
+                        podcastAbort = true;
+                        stopLip();
+                        resolve();
+                    }
+                }, 600);
             });
         }
 
-        async function startPodcastSession(session) {
+        function stopPodcastSession() {
+            podcastAbort = true;
+            if (window.speechSynthesis) speechSynthesis.cancel();
+            resetLip(podcastCharImg1);
+            resetLip(podcastCharImg2);
+        }
+
+        async function runPodcastSession(session) {
             podcastRunToken++;
             const token = podcastRunToken;
             podcastAbort = false;
-            podcastPaused = false;
             podcastActive = true;
-            podcastPauseBtn.textContent = '⏸ Пауза';
             podcastDialog.innerHTML = '';
             pickRandomHat();
             resetLip(podcastCharImg1);
             resetLip(podcastCharImg2);
 
-            // Пока идёт текущий — заранее генерируем следующий
-            podcastPreloaded = seededPodcast(getDateKey(1));
-
             for (const line of session.lines) {
                 if (podcastAbort || token !== podcastRunToken) return;
-                while (podcastPaused && !podcastAbort && token === podcastRunToken) {
-                    await new Promise(r => setTimeout(r, 150));
-                }
+                const isSecond = line.s === 'B';
+                addPodcastLine(isSecond ? 'Бот2' : 'Бот', line.t);
+                await speakPodcastLine(line.t, isSecond, token);
                 if (podcastAbort || token !== podcastRunToken) return;
-
-                const isSecond = line.speaker === 'B';
-                addPodcastLine(isSecond ? 'Бот2' : 'Бот', line.text);
-                await speakPodcastLine(line.text, isSecond);
+                await new Promise(r => setTimeout(r, 400));
             }
 
-            if (token !== podcastRunToken) return;
             podcastActive = false;
-            podcastPauseBtn.textContent = '⏸ Пауза';
-        }
 
-        function stopPodcast(abort = true) {
-            podcastAbort = true;
-            podcastActive = false;
-            podcastPaused = false;
-            if (window.speechSynthesis) speechSynthesis.cancel();
-            resetLip(podcastCharImg1);
-            resetLip(podcastCharImg2);
-            podcastPauseBtn.textContent = '⏸ Пауза';
-        }
-
-        function togglePodcastPause() {
-            if (!podcastActive) return;
-            podcastPaused = !podcastPaused;
-            if (window.speechSynthesis) {
-                if (podcastPaused) speechSynthesis.pause();
-                else speechSynthesis.resume();
+            // Повторяем диалог весь день (пока не наступит полночь)
+            if (!podcastAbort && token === podcastRunToken) {
+                setTimeout(() => {
+                    if (!podcastAbort && token === podcastRunToken && podcastSession) {
+                        runPodcastSession(podcastSession);
+                    }
+                }, 8000);
             }
-            podcastPauseBtn.textContent = podcastPaused ? '▶ Продолжить' : '⏸ Пауза';
         }
 
-        podcastPauseBtn.addEventListener('click', togglePodcastPause);
-        podcastStopBtn.addEventListener('click', () => stopPodcast(true));
+        function schedulePodcastMidnight() {
+            clearTimeout(podcastTimerToMidnight);
+            const now = new Date();
+            const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+            const delay = Math.max(1000, next - now);
+            podcastTimerToMidnight = setTimeout(async () => {
+                stopPodcastSession();
+                const key = getDateKey(0);
+                let session = (podcastPreloaded && podcastPreloaded.dateKey === key) ? podcastPreloaded : null;
+                if (!session) {
+                    podcastDialog.innerHTML = '<div class="podcast-line" style="text-align:center;">Генерируем новую тему...</div>';
+                    session = await getOrGenerateSession(key);
+                }
+                podcastSession = session;
+                podcastPreloaded = null;
+                preloadTomorrowPodcast();
+                runPodcastSession(session);
+                schedulePodcastMidnight();
+            }, delay);
+        }
 
-        podcastCloseBtn.addEventListener('click', () => {
-            // Закрытие только скрывает окно, подкаст продолжает идти
-            podcastWindow.style.display = 'none';
-        });
+        async function preloadTomorrowPodcast() {
+            const tomorrowKey = getDateKey(1);
+            if (podcastPreloaded && podcastPreloaded.dateKey === tomorrowKey) return;
+            try {
+                podcastPreloaded = await getOrGenerateSession(tomorrowKey);
+            } catch (e) {}
+        }
 
+        async function initPodcast() {
+            const todayKey = getDateKey(0);
+            podcastDialog.innerHTML = '<div class="podcast-line" style="text-align:center;">Генерируем тему...</div>';
+            const session = await getOrGenerateSession(todayKey);
+            podcastSession = session;
+            preloadTomorrowPodcast();
+            runPodcastSession(session);
+            schedulePodcastMidnight();
+        }
+
+        // Открытие окна только по кнопке (подкаст при этом уже идёт в фоне)
         funPodcastBtn.addEventListener('click', () => {
             funMenu.style.display = 'none';
             podcastWindow.style.display = 'flex';
         });
 
-        // Перетаскивание окна
+        podcastCloseBtn.addEventListener('click', () => {
+            podcastWindow.style.display = 'none';
+            // Подкаст не останавливается — продолжает идти в фоне
+        });
+
+        // Окно подкаста можно таскать
         (function makePodcastDraggable() {
             let dragging = false, sx, sy, ox, oy;
             podcastHeader.addEventListener('mousedown', e => {
@@ -5475,33 +5584,14 @@ body.dark-mode .podcast-table { background: #5d3b1a; border-color: #fff; }
             });
         })();
 
-        // Ежедневный запуск
-        function schedulePodcastMidnight() {
-            clearTimeout(podcastTimerToMidnight);
-            const now = new Date();
-            const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
-            const delay = Math.max(1000, next - now);
-            podcastTimerToMidnight = setTimeout(() => {
-                const key = getDateKey(0);
-                const session = (podcastPreloaded && podcastPreloaded.dateKey === key)
-                    ? podcastPreloaded
-                    : seededPodcast(key);
-                podcastWindow.style.display = 'flex';
-                startPodcastSession(session);
-                schedulePodcastMidnight();
-            }, delay);
-        }
+        // Если браузер заблокировал автоплей — перезапускаем при первом клике пользователя
+        document.addEventListener('click', () => {
+            if (podcastNeedsGesture && podcastSession) {
+                podcastNeedsGesture = false;
+                runPodcastSession(podcastSession);
+            }
+        }, true);
 
-        function initPodcast() {
-            const todayKey = getDateKey(0);
-            const today = seededPodcast(todayKey);
-            podcastPreloaded = seededPodcast(getDateKey(1));
-            podcastWindow.style.display = 'flex';
-            startPodcastSession(today);
-            schedulePodcastMidnight();
-        }
-
-        // Запуск при загрузке страницы (один раз)
         setTimeout(initPodcast, 800);
 
         setupGlobalRealtime();
