@@ -5141,14 +5141,26 @@
         function speakPodcastLine(text, isSecond) {
             return new Promise((resolve) => {
                 if (!window.speechSynthesis || !text || podcastAbort) { resolve(); return; }
+
+                const imgEl = isSecond ? podcastCharImg2 : podcastCharImg1;
+                // Запускаем липсинг для того персонажа, который говорит
+                const stopLip = startLipSync(imgEl, text);
+
                 const u = new SpeechSynthesisUtterance(text);
                 u.lang = 'ru-RU';
                 u.rate = isSecond ? 1.05 : 0.95;
                 u.pitch = isSecond ? 1.35 : 0.7;
                 const voice = podcastVoices[isSecond ? 1 : 0];
                 if (voice) u.voice = voice;
-                u.onend = () => resolve();
-                u.onerror = () => resolve();
+
+                u.onend = () => {
+                    stopLip();
+                    resolve();
+                };
+                u.onerror = () => {
+                    stopLip();
+                    resolve();
+                };
                 speechSynthesis.speak(u);
             });
         }
@@ -5253,6 +5265,8 @@
             podcastAbort = true;
             podcastActive = false;
             if (window.speechSynthesis) speechSynthesis.cancel();
+            resetLip(podcastCharImg1);
+            resetLip(podcastCharImg2);
             podcastStartBtn.disabled = false;
             podcastStopBtn.disabled = true;
         }
@@ -5296,6 +5310,81 @@
                 podcastHeader.style.cursor = 'grab';
             });
         })();
+
+        // --- ЛИПСИНГ ПЕРСОНАЖЕЙ ПОДКАСТА ---
+        const LIP_MAP = {
+            'у':1,'ю':1,
+            'э':2,'е':2,
+            'а':3,'я':3,
+            'о':4,'ё':4,
+            'б':5,'ф':5,
+            'д':6,'ж':6,'з':6,'с':6,'ц':6,
+            'г':7,'и':7,'к':7,'л':7,'н':7,'р':7,'т':7,'х':7,'ш':7,'щ':7
+        };
+
+        // Картинки персонажей (берём из HTML-структуры окна подкаста)
+        const podcastCharImg1 = document.querySelector('#podcastChar1 img');
+        const podcastCharImg2 = document.querySelector('#podcastChar2 img');
+        const PODCAST_IDLE_SRC = 'logo_assets/logo_idle.gif';
+
+        function setLipFrame(imgEl, frame) {
+            if (!imgEl) return;
+            imgEl.src = `logo_assets/lip_${frame}.png`;
+        }
+
+        function resetLip(imgEl) {
+            if (!imgEl) return;
+            imgEl.src = PODCAST_IDLE_SRC;
+        }
+
+        /**
+         * Запускает липсинг для изображения во время произнесения текста.
+         * Возвращает функцию остановки.
+         */
+        function startLipSync(imgEl, text) {
+            if (!imgEl || !text) return () => {};
+
+            let stopped = false;
+            let currentFrame = 0;
+            const words = text.split(/\s+/).filter(Boolean);
+
+            // 1. Основной режим: onboundary (если поддерживается браузером)
+            //    Мы будем переключать кадр на каждой границе слова.
+            //    Но поскольку speakPodcastLine управляет utterance, проще
+            //    синхронизировать через свой таймер, который периодически
+            //    меняет кадр в соответствии с прогрессом.
+
+            // 2. Универсальный fallback: таймер, который с частотой ~120мс
+            //    случайно выбирает букву из текста и ставит соответствующий кадр.
+            //    Это даёт «живой» эффект, даже если onboundary не работает.
+
+            const frames = [1,2,3,4,5,6,7];
+            const interval = 110; // мс между сменами кадра
+
+            const id = setInterval(() => {
+                if (stopped) return;
+                // Берём случайное слово из текста (приблизительно)
+                const word = words[Math.floor(Math.random() * words.length)] || '';
+                // Берём случайную букву из слова
+                const ch = word[Math.floor(Math.random() * word.length)] || '';
+                const lower = ch.toLowerCase();
+                let frame = LIP_MAP[lower];
+                if (!frame) {
+                    // Непокрытые буквы: ы, ь, ъ -> кадр 2 (нейтральный гласный)
+                    //                    в, й, м, п, ч -> кадр 7 (нейтральный согласный)
+                    if (['ы','ь','ъ'].includes(lower)) frame = 2;
+                    else if (['в','й','м','п','ч'].includes(lower)) frame = 7;
+                    else frame = frames[Math.floor(Math.random() * frames.length)];
+                }
+                setLipFrame(imgEl, frame);
+            }, interval);
+
+            return function stop() {
+                stopped = true;
+                clearInterval(id);
+                resetLip(imgEl);
+            };
+        }
 
         setupGlobalRealtime();
     </script>
