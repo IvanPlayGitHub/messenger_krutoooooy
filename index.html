@@ -1014,6 +1014,51 @@
             #radioPanel { left: 10px; bottom: 120px; padding: 8px 12px; font-size: 14px; }
         }
         .messages-container { scroll-behavior: auto !important; }
+
+        /* --- ПОДКАСТ --- */
+        #podcastWindow {
+            user-select: none;
+        }
+        #podcastHeader:active {
+            cursor: grabbing;
+        }
+        #podcastDialog .podcast-line {
+            margin-bottom: 4px;
+            padding: 4px 6px;
+            border-radius: 8px;
+            background: #f4f4f4;
+            border-left: 4px solid #00796b;
+        }
+        body.dark-mode #podcastWindow {
+            background: #1a1a1a;
+            border-color: #fff;
+            box-shadow: 0 8px 0 #fff;
+        }
+        body.dark-mode #podcastHeader {
+            background: #222;
+            border-color: #fff;
+        }
+        body.dark-mode #podcastDialog {
+            background: #1a1a1a;
+            color: #fff;
+        }
+        body.dark-mode #podcastDialog .podcast-line {
+            background: #2a2a2a;
+        }
+        body.dark-mode #podcastStartBtn,
+        body.dark-mode #podcastStopBtn {
+            background: #333;
+            color: #fff;
+            border-color: #fff;
+        }
+        @media (max-width: 768px) {
+            #podcastWindow {
+                width: 90vw;
+                left: 5vw;
+                top: 80px;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -1035,8 +1080,9 @@
         <button id="ctxDeleteBtn">Удалить</button>
     </div>
     <!-- Меню приколов -->
-    <div class="custom-context-menu" id="funMenu" style="z-index: 10002;">
+    <div class="custom-context-menu" id="funMenu" style="z-index:10002;">
         <button id="funRadioBtn">📻 Включить радио</button>
+        <button id="funPodcastBtn">🎙 Подкаст</button>
     </div>
 
     <audio id="notificationSound" src="notification.mp3" preload="auto"></audio>
@@ -1380,6 +1426,39 @@
         <button id="radioToggleBtn">Выкл</button>
     </div>
 
+<!-- Окно подкаста -->
+<div id="podcastWindow" style="display:none; position:fixed; top:120px; left:120px; width:360px; background:#fff; border:3px solid #000; border-radius:15px; z-index:10007; box-shadow:0 8px 0 #000; flex-direction:column;">
+    <div id="podcastHeader" style="padding:8px 12px; border-bottom:2px solid #000; display:flex; justify-content:space-between; align-items:center; cursor:grab; font-weight:bold; background:#fdfdfd; border-radius:12px 12px 0 0;">
+        <span>🎙 Подкаст</span>
+        <button id="podcastCloseBtn" style="width:24px; height:24px; border-radius:50%; border:2px solid #000; background:red; color:#fff; font-weight:bold; cursor:pointer;">✕</button>
+    </div>
+    <div style="display:flex; gap:10px; padding:10px; justify-content:center; background:#f4f4f4;">
+        <!-- Первый персонаж: логотип в костюме -->
+        <div id="podcastChar1" style="position:relative; width:90px; height:110px; display:flex; flex-direction:column; align-items:center;">
+            <div style="position:relative; width:70px; height:70px; border-radius:50%; overflow:hidden; border:3px solid #000; background:#fff;">
+                <img src="logo_assets/logo_idle.gif" style="width:100%; height:100%; object-fit:contain;">
+            </div>
+            <div style="position:absolute; bottom:0; width:80px; height:40px; background:#1a1a1a; border:3px solid #000; border-radius:8px 8px 0 0; display:flex; justify-content:center; align-items:flex-start; padding-top:2px;">
+                <div style="width:8px; height:30px; background:#ff3b30; border-radius:2px;"></div>
+            </div>
+        </div>
+        <!-- Второй персонаж: логотип в костюме + случайный головной убор -->
+        <div id="podcastChar2" style="position:relative; width:90px; height:110px; display:flex; flex-direction:column; align-items:center;">
+            <div style="position:relative; width:70px; height:70px; border-radius:50%; overflow:hidden; border:3px solid #000; background:#fff;">
+                <img src="logo_assets/logo_idle.gif" style="width:100%; height:100%; object-fit:contain;">
+                <div id="podcastHat" style="position:absolute; top:-10px; left:50%; transform:translateX(-50%); font-size:34px;">🎩</div>
+            </div>
+            <div style="position:absolute; bottom:0; width:80px; height:40px; background:#1a1a1a; border:3px solid #000; border-radius:8px 8px 0 0; display:flex; justify-content:center; align-items:flex-start; padding-top:2px;">
+                <div style="width:8px; height:30px; background:#00796b; border-radius:2px;"></div>
+            </div>
+        </div>
+    </div>
+    <div id="podcastDialog" style="padding:10px; min-height:80px; max-height:150px; overflow-y:auto; font-size:14px; font-weight:bold; line-height:1.4; background:#fff;"></div>
+    <div style="display:flex; gap:8px; padding:10px; border-top:2px solid #000;">
+        <button id="podcastStartBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#d0e8ff; font-weight:bold; cursor:pointer;">▶ Начать</button>
+        <button id="podcastStopBtn" style="flex:1; padding:8px; border:3px solid #000; border-radius:10px; background:#ffcccc; font-weight:bold; cursor:pointer;" disabled>⏹ Стоп</button>
+    </div>
+</div>
     <script src="config.js"></script>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -5012,6 +5091,211 @@
         window.addEventListener('beforeunload', () => {
             if (window.speechSynthesis) window.speechSynthesis.cancel();
         });
+
+        // --- ПОДКАСТ ---
+        const funPodcastBtn = document.getElementById('funPodcastBtn');
+        const podcastWindow = document.getElementById('podcastWindow');
+        const podcastHeader = document.getElementById('podcastHeader');
+        const podcastCloseBtn = document.getElementById('podcastCloseBtn');
+        const podcastDialog = document.getElementById('podcastDialog');
+        const podcastStartBtn = document.getElementById('podcastStartBtn');
+        const podcastStopBtn = document.getElementById('podcastStopBtn');
+        const podcastHat = document.getElementById('podcastHat');
+
+        let podcastActive = false;
+        let podcastAbort = false;
+        let podcastVoices = [];
+
+        const HATS = ['🎩', '🧢', '👑', '🎓', '🪖', '👒', '⛑️'];
+        const TOPICS = [
+            'почему коты лучше собак',
+            'смысл жизни',
+            'что будет, если Луна упадёт на Землю',
+            'почему понедельник тяжёлый',
+            'как приготовить идеальный бутерброд',
+            'зачем нужны носки',
+            'что делает лягушка ночью',
+            'почему небо голубое',
+            'как стать миллионером за 5 минут',
+            'почему мы видим сны'
+        ];
+
+        function pickRandomHat() {
+            podcastHat.textContent = HATS[Math.floor(Math.random() * HATS.length)];
+        }
+
+        function loadPodcastVoices() {
+            if (!window.speechSynthesis) return;
+            const voices = speechSynthesis.getVoices();
+            const ru = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ru'));
+            const male = ru.find(v => /pavel|yuri|dmitry|male|maxim/i.test(v.name)) || ru[0];
+            const female = ru.find(v => /alena|jane|masha|oksana|irina|elena|female/i.test(v.name)) || ru[ru.length - 1] || ru[0];
+            podcastVoices = [male, female];
+        }
+
+        if (window.speechSynthesis) {
+            loadPodcastVoices();
+            speechSynthesis.onvoiceschanged = loadPodcastVoices;
+        }
+
+        function speakPodcastLine(text, isSecond) {
+            return new Promise((resolve) => {
+                if (!window.speechSynthesis || !text || podcastAbort) { resolve(); return; }
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'ru-RU';
+                u.rate = isSecond ? 1.05 : 0.95;
+                u.pitch = isSecond ? 1.35 : 0.7;
+                const voice = podcastVoices[isSecond ? 1 : 0];
+                if (voice) u.voice = voice;
+                u.onend = () => resolve();
+                u.onerror = () => resolve();
+                speechSynthesis.speak(u);
+            });
+        }
+
+        async function generatePodcastDialog() {
+            const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+            const prompt = `Придумай короткий смешной диалог из 4 реплик на русском языке между двумя персонажами: Бот (серьёзный) и Бот2 (весёлый). Тема: "${topic}". Формат строго такой: каждая реплика с новой строки, начинается с "Бот:" или "Бот2:". Без лишних пояснений.`;
+
+            // Пробуем Pollinations
+            try {
+                const res = await fetch(`https://text.pollinations.ai/${encodeURIComponent(prompt)}`);
+                if (res.ok) {
+                    const text = await res.text();
+                    if (text && text.includes(':')) return text;
+                }
+            } catch (e) { /* ignore */ }
+
+            // Резервный вариант — FreeAIXYZ
+            try {
+                const res2 = await fetch('https://freeaixyz4all.vercel.app/api/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'gpt-4o-mini',
+                        messages: [{ role: 'user', content: prompt }]
+                    })
+                });
+                if (res2.ok) {
+                    const data = await res2.json();
+                    return data.choices?.[0]?.message?.content || '';
+                }
+            } catch (e) { /* ignore */ }
+
+            // Если ничего не сработало — локальный запасной диалог
+            return `Бот: Привет. Ты слышал про "${topic}"?\nБот2: Слышал! И знаешь что? Это полный бред.\nБот: Почему?\nБот2: Потому что я так сказал.`;
+        }
+
+        function parseDialog(text) {
+            const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+            const result = [];
+            for (const line of lines) {
+                const match = line.match(/^Бот2?\s*[:：]\s*(.+)/i);
+                if (match) {
+                    const isSecond = /^Бот2/i.test(line);
+                    result.push({ text: match[1], isSecond });
+                }
+            }
+            return result;
+        }
+
+        function addPodcastLine(speaker, text) {
+            const div = document.createElement('div');
+            div.className = 'podcast-line';
+            div.textContent = `${speaker}: ${text}`;
+            podcastDialog.appendChild(div);
+            podcastDialog.scrollTop = podcastDialog.scrollHeight;
+        }
+
+        async function startPodcast() {
+            if (podcastActive) return;
+            podcastActive = true;
+            podcastAbort = false;
+            podcastStartBtn.disabled = true;
+            podcastStopBtn.disabled = false;
+            podcastDialog.innerHTML = '';
+            pickRandomHat();
+
+            // Если радио включено — выключаем
+            if (isRadioOn) {
+                isRadioOn = false;
+                stopRadioAnnouncements();
+                updateRadioUI();
+            }
+
+            addPodcastLine('Система', 'Генерируем диалог...');
+            const rawDialog = await generatePodcastDialog();
+            const dialog = parseDialog(rawDialog);
+
+            if (dialog.length === 0) {
+                addPodcastLine('Система', 'Не удалось получить диалог. Попробуйте ещё раз.');
+                podcastActive = false;
+                podcastStartBtn.disabled = false;
+                podcastStopBtn.disabled = true;
+                return;
+            }
+
+            podcastDialog.innerHTML = '';
+
+            for (const line of dialog) {
+                if (podcastAbort) break;
+                const speaker = line.isSecond ? 'Бот2' : 'Бот';
+                addPodcastLine(speaker, line.text);
+                await speakPodcastLine(line.text, line.isSecond);
+            }
+
+            podcastActive = false;
+            podcastStartBtn.disabled = false;
+            podcastStopBtn.disabled = true;
+        }
+
+        function stopPodcast() {
+            podcastAbort = true;
+            podcastActive = false;
+            if (window.speechSynthesis) speechSynthesis.cancel();
+            podcastStartBtn.disabled = false;
+            podcastStopBtn.disabled = true;
+        }
+
+        funPodcastBtn.addEventListener('click', () => {
+            funMenu.style.display = 'none';
+            podcastWindow.style.display = 'flex';
+            pickRandomHat();
+        });
+
+        podcastCloseBtn.addEventListener('click', () => {
+            stopPodcast();
+            podcastWindow.style.display = 'none';
+        });
+
+        podcastStartBtn.addEventListener('click', startPodcast);
+        podcastStopBtn.addEventListener('click', stopPodcast);
+
+        // Перетаскивание окна подкаста
+        (function makeDraggable() {
+            let isDragging = false, startX, startY, origX, origY;
+            podcastHeader.addEventListener('mousedown', (e) => {
+                if (e.target.closest('button')) return;
+                isDragging = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                const rect = podcastWindow.getBoundingClientRect();
+                origX = rect.left;
+                origY = rect.top;
+                podcastHeader.style.cursor = 'grabbing';
+            });
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                podcastWindow.style.left = `${Math.max(0, origX + dx)}px`;
+                podcastWindow.style.top = `${Math.max(0, origY + dy)}px`;
+            });
+            document.addEventListener('mouseup', () => {
+                isDragging = false;
+                podcastHeader.style.cursor = 'grab';
+            });
+        })();
 
         setupGlobalRealtime();
     </script>
